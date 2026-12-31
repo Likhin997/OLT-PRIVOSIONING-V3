@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>SmartOLT GPON Manager — ZTE C320/C300 FTTH Provisioning & Monitoring</title>
+    <meta name="description" content="Production-grade FTTH/GPON OLT Management & Auto-Provisioning Platform for ZTE C320/C300 with Telnet/SSH/SNMP Engine, Optical Attenuation Monitoring, and OMCI CLI Generator." />
+    <meta property="og:title" content="SmartOLT GPON Manager — ZTE C320/C300 FTTH Provisioning & Monitoring" />
+    <meta property="og:description" content="Production-grade FTTH/GPON OLT Management & Auto-Provisioning Platform for ZTE C320/C300 with Telnet/SSH/SNMP Engine, Optical Attenuation Monitoring, and OMCI CLI Generator." />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400&family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
+    <script>
+      try {
+        var _savedTheme = window.localStorage.getItem('smartolt_theme');
+        var _prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+        // Prioritas: pilihan user (localStorage) -> preferensi sistem OS -> default Light Mode
+        var _useDark = _savedTheme === 'dark' || (_savedTheme === null && _prefersDark);
+        document.documentElement.classList.toggle('dark', _useDark);
+        document.documentElement.style.colorScheme = _useDark ? 'dark' : 'light';
+      } catch (e) {
+        document.documentElement.classList.remove('dark');
+        document.documentElement.style.colorScheme = 'light';
+      }
+      try {
+        var _origFetch = window.fetch;
+        if (typeof _origFetch === 'function') {
+          Object.defineProperty(window, 'fetch', {
+            value: _origFetch.bind(window),
+            writable: true,
+            configurable: true
+          });
+        }
+      } catch (e) {}
+    </script>
+  </head>
+  <body class="bg-[#f4f6fa] text-[#374151] dark:bg-[#0b1120] dark:text-[#cbd5e1] antialiased selection:bg-[#2563eb] selection:text-white">
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
