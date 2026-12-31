@@ -5594,6 +5594,517 @@ app.get('/api/superadmin/tenants', requireRoles('SUPERADMIN'), async (_req, res)
   }
 });
 
+function escapeCsvCell(value: unknown): string {
+  let str = value === null || value === undefined ? '' : String(value);
+  // Mitigate spreadsheet formula injection (CSV Injection)
+  if (/^[=+\-@\t\r]/.test(str)) {
+    str = `'${str}`;
+  }
+  if (/[",\r\n]/.test(str)) {
+    return `"${str.replace(/"/g, '""')}"`;
+  }
+  return str;
+}
+
+function buildFullStateSummary(state: SmartOltDatabaseState) {
+  return {
+    olts: (state.olts || []).length,
+    olt_cards: (state.olt_cards || []).length,
+    pon_ports: (state.pon_ports || []).length,
+    uplink_ports: (state.uplink_ports || []).length,
+    vlans: (state.vlans || []).length,
+    tcont_profiles: (state.tcont_profiles || []).length,
+    speed_profiles: (state.speed_profiles || []).length,
+    onu_types: (state.onu_types || []).length,
+    tr069_profiles: (state.tr069_profiles || []).length,
+    zones: (state.zones || []).length,
+    sectors: (state.sectors || []).length,
+    odbs: (state.odbs || []).length,
+    tasks: (state.tasks || []).length,
+    onus: (state.onus || []).length,
+    provisioning_logs: (state.provisioning_logs || []).length,
+    users: (state.users || []).length,
+    auto_provisioning_tasks: (state.auto_provisioning_tasks || []).length,
+    auto_provisioning_history: (state.auto_provisioning_history || []).length,
+    task_audit_logs: (state.task_audit_logs || []).length,
+  };
+}
+
+// GET /api/superadmin/tenants/export — Export ALL billing/tenant records (JSON/CSV, optional full isolated workspaces + branding)
+app.get('/api/superadmin/tenants/export', requireRoles('SUPERADMIN'), async (req, res) => {
+  try {
+    const format = String(req.query.format || 'json').toLowerCase();
+    const includeWorkspaces =
+      req.query.include_workspaces === '1' || req.query.include_workspaces === 'true';
+
+    const rawTenants = listAllTenantsSync();
+    const enriched = await Promise.all(rawTenants.map(buildTenantWithLiveStats));
+    const nowWib = formatNowWib();
+    const safeStamp = nowWib.replace(/[:\s/]/g, '-');
+
+    if (format === 'csv') {
+      const headers = [
+        'id',
+        'slug',
+        'company_name',
+        'owner_name',
+        'admin_username',
+        'admin_email',
+        'phone',
+        'plan_name',
+        'monthly_price',
+        'status',
+        'is_expired',
+        'expires_at',
+        'isolation_reason',
+        'isolated_at',
+        'max_olts',
+        'max_users',
+        'olts_count',
+        'onus_count',
+        'online_onus_count',
+        'users_count',
+        'zones_count',
+        'active_sessions_count',
+        'last_login_at',
+        'notes',
+        'created_at',
+        'updated_at',
+      ];
+      const rows = enriched.map((t) =>
+        [
+          t.id,
+          t.slug,
+          t.company_name,
+          t.owner_name,
+          t.admin_username,
+          t.admin_email,
+          t.phone,
+          t.plan_name,
+          t.monthly_price,
+          t.status,
+          t.stats.is_expired ? 'YES' : 'NO',
+          t.expires_at || '',
+          t.isolation_reason || '',
+          t.isolated_at || '',
+          t.max_olts,
+          t.max_users,
+          t.stats.olts_count,
+          t.stats.onus_count,
+          t.stats.online_onus_count,
+          t.stats.users_count,
+          t.stats.zones_count,
+          t.stats.active_sessions_count,
+          t.stats.last_login_at || '',
+          t.notes || '',
+          t.created_at,
+          t.updated_at,
+        ]
+          .map(escapeCsvCell)
+          .join(',')
+      );
+      const csv = '\uFEFF' + [headers.join(','), ...rows].join('\r\n');
+      res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+      res.setHeader(
+        'Content-Disposition',
+        `attachment; filename="smartolt-billing-tenants-${safeStamp}.csv"`
+      );
+      res.send(csv);
+      return;
+    }
+
+    const exportTenants = await Promise.all(
+      enriched.map(async (t) => {
+        if (!includeWorkspaces) return t;
+        const [wsState, wsBranding] = await Promise.all([
+          loadDatabaseState(t.id),
+          loadAppBranding(t.id),
+        ]);
+        return {
+          ...t,
+          branding: wsBranding,
+          workspace: sanitizeStateForClient(wsState, 'SUPERADMIN'),
+        };
+      })
+    );
+
+    const payload: Record<string, unknown> = {
+      app: 'JETCYBERNET-SMARTOLT-BILLING',
+      version: '3.0',
+      exportType: includeWorkspaces ? 'FULL_BILLING_AND_WORKSPACES' : 'BILLING_TENANTS_ONLY',
+      exportedAtWib: `${nowWib} WIB`,
+      exportedBy: (req as AuthedRequest).authUser?.username || 'superadmin',
+      summary: {
+        total_tenants: enriched.length,
+        active_tenants: enriched.filter((t) => t.status === 'ACTIVE' && !t.stats.is_expired).length,
+        isolated_tenants: enriched.filter((t) => t.status === 'ISOLATED').length,
+        expired_tenants: enriched.filter((t) => t.stats.is_expired).length,
+        total_mrr: enriched.reduce((sum, t) => sum + Number(t.monthly_price || 0), 0),
+        total_olts: enriched.reduce((sum, t) => sum + t.stats.olts_count, 0),
+        total_onus: enriched.reduce((sum, t) => sum + t.stats.onus_count, 0),
+        includes_workspaces: includeWorkspaces,
+      },
+      tenants: exportTenants,
+    };
+
+    if (includeWorkspaces) {
+      const [rootState, rootBranding] = await Promise.all([
+        loadDatabaseState(ROOT_TENANT_ID),
+        loadAppBranding(ROOT_TENANT_ID),
+      ]);
+      payload.root_branding = rootBranding;
+      payload.root_workspace = sanitizeStateForClient(rootState, 'SUPERADMIN');
+    }
+
+    res.json({ ok: true, exportData: payload });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: (err as Error).message });
+  }
+});
+
+// POST /api/superadmin/tenants/import — Import Billing / Tenant SaaS records (JSON/CSV parsed) + optional full workspaces & branding
+app.post('/api/superadmin/tenants/import', requireRoles('SUPERADMIN'), async (req, res) => {
+  try {
+    if (!checkApiRateLimit(req, 'tenant-import', 10, 60_000)) {
+      res.status(429).json({ ok: false, error: 'Rate limit import billing tercapai. Tunggu 1 menit.' });
+      return;
+    }
+
+    const body = (req.body || {}) as {
+      tenants?: Array<
+        Partial<TenantRecord> & {
+          workspace?: SmartOltDatabaseState;
+          branding?: Partial<AppBrandingRecord>;
+          admin_password?: string;
+        }
+      >;
+      mode?: 'MERGE' | 'ADD_ONLY';
+      importWorkspaces?: boolean;
+      defaultPassword?: string;
+    };
+
+    const incomingList = Array.isArray(body.tenants) ? body.tenants : null;
+    if (!incomingList || incomingList.length === 0) {
+      res.status(400).json({
+        ok: false,
+        error: 'Data import kosong atau tidak valid (daftar penyewa/billing tidak ditemukan).',
+      });
+      return;
+    }
+
+    const mode: 'MERGE' | 'ADD_ONLY' = body.mode === 'ADD_ONLY' ? 'ADD_ONLY' : 'MERGE';
+    const importWorkspaces = Boolean(body.importWorkspaces);
+    const providedDefaultPass = String(body.defaultPassword || '').trim();
+    if (providedDefaultPass && providedDefaultPass.length < 6) {
+      res.status(400).json({
+        ok: false,
+        error: 'Password default minimal 6 karakter.',
+      });
+      return;
+    }
+
+    const existingTenants = listAllTenantsSync();
+    const nowWib = formatNowWib();
+    const summary = {
+      total_received: incomingList.length,
+      created: 0,
+      updated: 0,
+      skipped: 0,
+      workspaces_restored: 0,
+      brandings_restored: 0,
+      errors: [] as string[],
+      default_credentials: [] as Array<{
+        company_name: string;
+        admin_username: string;
+        password: string;
+      }>,
+    };
+
+    for (let idx = 0; idx < incomingList.length; idx++) {
+      const item = incomingList[idx];
+      if (!item || typeof item !== 'object') {
+        summary.skipped++;
+        continue;
+      }
+
+      const companyName = String(item.company_name || '').trim();
+      const rawUsername = String(item.admin_username || '')
+        .trim()
+        .toLowerCase()
+        .replace(/[^a-z0-9._-]/g, '');
+
+      if (!companyName) {
+        summary.errors.push(`Baris #${idx + 1}: Nama ISP / perusahaan kosong, dilewati.`);
+        summary.skipped++;
+        continue;
+      }
+
+      const rawId = String(item.id || '').trim();
+      const rawSlug = String(item.slug || '')
+        .trim()
+        .toLowerCase()
+        .replace(/[^a-z0-9-]+/g, '-')
+        .replace(/^-+|-+$/g, '')
+        .slice(0, 48);
+
+      const matched = existingTenants.find(
+        (t) =>
+          (rawId && t.id === rawId) ||
+          (rawSlug && t.slug === rawSlug) ||
+          (rawUsername && t.admin_username.toLowerCase() === rawUsername)
+      );
+
+      const normalizedStatus: 'ACTIVE' | 'ISOLATED' =
+        String(item.status || 'ACTIVE').toUpperCase() === 'ISOLATED' ? 'ISOLATED' : 'ACTIVE';
+
+      const cleanExpiresAt =
+        item.expires_at !== undefined && item.expires_at !== null && String(item.expires_at).trim() !== ''
+          ? String(item.expires_at).trim().slice(0, 32)
+          : null;
+
+      if (matched) {
+        if (mode === 'ADD_ONLY') {
+          summary.skipped++;
+          continue;
+        }
+
+        const updatedTenant = upsertTenantSync({
+          ...matched,
+          company_name: companyName,
+          owner_name:
+            item.owner_name !== undefined ? String(item.owner_name || '').trim() : matched.owner_name,
+          admin_email:
+            item.admin_email !== undefined
+              ? String(item.admin_email || '').trim()
+              : matched.admin_email,
+          phone: item.phone !== undefined ? String(item.phone || '').trim() : matched.phone,
+          plan_name:
+            item.plan_name !== undefined
+              ? String(item.plan_name || '').trim() || matched.plan_name
+              : matched.plan_name,
+          monthly_price:
+            item.monthly_price !== undefined
+              ? Math.max(0, Number(item.monthly_price) || 0)
+              : matched.monthly_price,
+          status: normalizedStatus,
+          isolation_reason:
+            normalizedStatus === 'ISOLATED'
+              ? String(item.isolation_reason || matched.isolation_reason || 'Diisolir dari data import.').trim()
+              : '',
+          isolated_at:
+            normalizedStatus === 'ISOLATED'
+              ? item.isolated_at || matched.isolated_at || nowWib
+              : null,
+          expires_at: item.expires_at !== undefined ? cleanExpiresAt : matched.expires_at,
+          max_olts:
+            item.max_olts !== undefined ? Math.max(0, Number(item.max_olts) || 0) : matched.max_olts,
+          max_users:
+            item.max_users !== undefined ? Math.max(0, Number(item.max_users) || 0) : matched.max_users,
+          notes: item.notes !== undefined ? String(item.notes || '').trim() : matched.notes,
+          updated_at: nowWib,
+        });
+
+        // Update local cache reference
+        const cacheIdx = existingTenants.findIndex((t) => t.id === matched.id);
+        if (cacheIdx >= 0) existingTenants[cacheIdx] = updatedTenant;
+
+        if (importWorkspaces && item.workspace && Array.isArray(item.workspace.olts)) {
+          const prevState = await loadDatabaseState(matched.id);
+          const prevUsers = bootstrapAndHashUsers(prevState.users, matched.id);
+          let nextUsers = prevUsers;
+          if (Array.isArray(item.workspace.users) && item.workspace.users.length > 0) {
+            const mergedUsers = item.workspace.users.map((u) => {
+              const old = prevUsers.find((pu) => pu.id === u.id || pu.username === u.username);
+              if (old && (!u.password || u.password === MASKED_SECRET)) {
+                return { ...u, tenant_id: matched.id, password: old.password };
+              }
+              return { ...u, tenant_id: matched.id };
+            });
+            nextUsers = bootstrapAndHashUsers(mergedUsers, matched.id);
+          }
+          await saveDatabaseState(
+            {
+              ...INITIAL_DB_STATE,
+              ...item.workspace,
+              sectors: item.workspace.sectors || [],
+              users: nextUsers,
+            },
+            matched.id
+          );
+          summary.workspaces_restored++;
+        }
+
+        if (importWorkspaces && item.branding && typeof item.branding === 'object') {
+          const cleanBrand = sanitizeAppBrandingInput(item.branding);
+          if (cleanBrand.ok) {
+            await saveAppBranding(
+              {
+                ...cleanBrand.data,
+                updated_at: new Date().toISOString(),
+              },
+              matched.id
+            );
+            summary.brandings_restored++;
+          }
+        }
+
+        summary.updated++;
+      } else {
+        // Create brand new tenant
+        const baseUsername =
+          rawUsername && rawUsername.length >= 3
+            ? rawUsername
+            : (rawSlug || companyName.toLowerCase().replace(/[^a-z0-9]+/g, '') || 'isp')
+                .slice(0, 20) + `${idx + 1}`;
+
+        let finalUsername = baseUsername;
+        let userSuffix = 2;
+        while (await findUsernameConflictAcrossTenants(finalUsername)) {
+          finalUsername = `${baseUsername}${userSuffix++}`;
+        }
+
+        const baseSlug =
+          rawSlug ||
+          companyName
+            .toLowerCase()
+            .replace(/[^a-z0-9]+/g, '-')
+            .replace(/^-+|-+$/g, '')
+            .slice(0, 40) ||
+          `isp-${Date.now().toString(36)}`;
+        let finalSlug = baseSlug;
+        let slugSuffix = 2;
+        while (existingTenants.some((t) => t.slug === finalSlug)) {
+          finalSlug = `${baseSlug}-${slugSuffix++}`;
+        }
+
+        const tenantId =
+          rawId && rawId !== ROOT_TENANT_ID && !existingTenants.some((t) => t.id === rawId)
+            ? rawId
+            : `tenant_${crypto.randomBytes(6).toString('hex')}`;
+
+        const adminEmail =
+          String(item.admin_email || '').trim() || `${finalUsername}@${finalSlug}.id`;
+
+        const generatedPassword =
+          String(item.admin_password || '').trim() ||
+          providedDefaultPass ||
+          crypto.randomBytes(6).toString('base64url');
+
+        const createdTenant = upsertTenantSync({
+          id: tenantId,
+          slug: finalSlug,
+          company_name: companyName,
+          owner_name: String(item.owner_name || companyName).trim(),
+          admin_username: finalUsername,
+          admin_email: adminEmail,
+          phone: String(item.phone || '').trim(),
+          plan_name: String(item.plan_name || 'Standard ISP').trim(),
+          monthly_price: Math.max(0, Number(item.monthly_price) || 0),
+          status: normalizedStatus,
+          isolation_reason:
+            normalizedStatus === 'ISOLATED'
+              ? String(item.isolation_reason || 'Diisolir dari data import.').trim()
+              : '',
+          isolated_at: normalizedStatus === 'ISOLATED' ? item.isolated_at || nowWib : null,
+          expires_at: cleanExpiresAt,
+          max_olts: Math.max(0, Number(item.max_olts) || 0),
+          max_users: Math.max(0, Number(item.max_users) || 0),
+          notes: String(item.notes || '').trim(),
+          created_at: String(item.created_at || nowWib),
+          updated_at: nowWib,
+        });
+        existingTenants.push(createdTenant);
+
+        const initialAdminUser: AppUserRecord = {
+          id: 1,
+          tenant_id: tenantId,
+          username: finalUsername,
+          full_name: String(item.owner_name || `Admin ${companyName}`).trim(),
+          email: adminEmail,
+          password: hashPasswordScrypt(generatedPassword),
+          role: 'ADMIN',
+          is_active: true,
+          access_all_olts: true,
+          allowed_olt_ids: [],
+          access_all_zones: true,
+          allowed_zone_ids: [],
+          access_all_rks: true,
+          allowed_sector_ids: [],
+          allowed_odb_ids: [],
+          last_login_at: null,
+          created_at: nowWib,
+        };
+
+        if (importWorkspaces && item.workspace && Array.isArray(item.workspace.olts)) {
+          let wsUsers: AppUserRecord[] = [initialAdminUser];
+          if (Array.isArray(item.workspace.users) && item.workspace.users.length > 0) {
+            const fixed = item.workspace.users.map((u) => {
+              const pwd = !u.password || u.password === MASKED_SECRET ? generatedPassword : u.password;
+              return { ...u, tenant_id: tenantId, password: pwd };
+            });
+            wsUsers = bootstrapAndHashUsers(fixed, tenantId);
+          }
+          await saveDatabaseState(
+            {
+              ...INITIAL_DB_STATE,
+              ...item.workspace,
+              sectors: item.workspace.sectors || [],
+              users: wsUsers,
+            },
+            tenantId
+          );
+          summary.workspaces_restored++;
+        } else {
+          await saveDatabaseState(
+            createFreshTenantInitialState(tenantId, initialAdminUser),
+            tenantId
+          );
+        }
+
+        if (importWorkspaces && item.branding && typeof item.branding === 'object') {
+          const cleanBrand = sanitizeAppBrandingInput(item.branding);
+          if (cleanBrand.ok) {
+            await saveAppBranding(
+              { ...cleanBrand.data, updated_at: new Date().toISOString() },
+              tenantId
+            );
+            summary.brandings_restored++;
+          }
+        } else {
+          await saveAppBranding(
+            {
+              brand_name: companyName.slice(0, 80),
+              brand_logo: '',
+              page_title: `${companyName} — SmartOLT GPON`,
+              updated_at: new Date().toISOString(),
+            },
+            tenantId
+          );
+        }
+
+        summary.default_credentials.push({
+          company_name: companyName,
+          admin_username: finalUsername,
+          password: generatedPassword,
+        });
+        summary.created++;
+      }
+    }
+
+    await syncTenantsRegistryToPostgres();
+    const updatedTenants = await Promise.all(listAllTenantsSync().map(buildTenantWithLiveStats));
+
+    res.json({
+      ok: true,
+      summary,
+      tenants: updatedTenants,
+      message: `Import billing selesai: ${summary.created} baru, ${summary.updated} diperbarui, ${summary.skipped} dilewati.`,
+    });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: (err as Error).message });
+  }
+});
+
 // POST /api/superadmin/tenants — Create a new completely isolated Tenant Workspace + Tenant Admin
 app.post('/api/superadmin/tenants', requireRoles('SUPERADMIN'), async (req, res) => {
   try {
@@ -6250,7 +6761,126 @@ app.delete('/api/backup/snapshots/:id', requireRoles('ADMIN'), (req, res) => {
   }
 });
 
-// POST /api/backup/restore — Admin-only restore database strictly within own tenant
+// GET /api/backup/export — Admin-only full export of ALL tables + branding (JSON or CSV summary of ONUs/customers)
+app.get('/api/backup/export', requireRoles('ADMIN'), async (req, res) => {
+  try {
+    const authedReq = req as AuthedRequest;
+    const tenantId = authedReq.authTenantId || ROOT_TENANT_ID;
+    const format = String(req.query.format || 'json').toLowerCase();
+    const nowWib = formatNowWib();
+    const safeStamp = nowWib.replace(/[:\s/]/g, '-');
+    const [state, branding] = await Promise.all([
+      loadDatabaseState(tenantId),
+      loadAppBranding(tenantId),
+    ]);
+
+    if (format === 'csv') {
+      const oltMap = new Map(state.olts.map((o) => [o.id, o.name]));
+      const zoneMap = new Map(state.zones.map((z) => [z.id, z.name]));
+      const sectorMap = new Map((state.sectors || []).map((s) => [s.id, s.name]));
+      const odbMap = new Map(state.odbs.map((d) => [d.id, d.name]));
+      const speedMap = new Map((state.speed_profiles || []).map((sp) => [sp.id, sp.profile_name]));
+      const tcontMap = new Map((state.tcont_profiles || []).map((tp) => [tp.id, tp.profile_name]));
+      const headers = [
+        'id',
+        'external_id',
+        'customer_name',
+        'contact',
+        'address',
+        'serial_number',
+        'olt_name',
+        'board',
+        'port',
+        'onu_index',
+        'onu_type',
+        'zone',
+        'sector_rk',
+        'odp_splitter',
+        'odp_port',
+        'vlan_id',
+        'onu_mode',
+        'wan_mode',
+        'pppoe_username',
+        'ip_address',
+        'mgmt_ip',
+        'speed_profile',
+        'tcont_profile',
+        'tr069_status',
+        'admin_state',
+        'phase_state',
+        'onu_rx_dbm',
+        'olt_rx_dbm',
+        'distance_m',
+        'is_authorized',
+        'last_online_at',
+      ];
+      const rows = (state.onus || []).map((u) =>
+        [
+          u.id,
+          u.external_id || '',
+          u.customer_name || '',
+          u.contact || '',
+          u.address || '',
+          u.serial_number || '',
+          oltMap.get(u.olt_id) || `OLT#${u.olt_id}`,
+          u.board,
+          u.port,
+          u.onu_index ?? '',
+          u.onu_type || '',
+          u.zone_id ? zoneMap.get(u.zone_id) || '' : '',
+          u.sector_id ? sectorMap.get(u.sector_id) || '' : '',
+          u.odb_id ? odbMap.get(u.odb_id) || '' : '',
+          u.odb_port ?? '',
+          u.vlan_id ?? '',
+          u.onu_mode || '',
+          u.wan_mode || '',
+          u.pppoe_username || '',
+          u.ip_address || '',
+          u.mgmt_ip || '',
+          u.speed_profile_id ? speedMap.get(u.speed_profile_id) || '' : '',
+          u.tcont_profile_id ? tcontMap.get(u.tcont_profile_id) || '' : '',
+          u.tr069_status || '',
+          u.admin_state || '',
+          u.phase_state || '',
+          u.onu_rx_dbm ?? '',
+          u.olt_rx_dbm ?? '',
+          u.distance_m ?? '',
+          u.is_authorized ? 'YES' : 'NO',
+          u.last_online_at || '',
+        ]
+          .map(escapeCsvCell)
+          .join(',')
+      );
+      const csv = '\uFEFF' + [headers.join(','), ...rows].join('\r\n');
+      res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+      res.setHeader(
+        'Content-Disposition',
+        `attachment; filename="smartolt-data-onu-pelanggan-${safeStamp}.csv"`
+      );
+      res.send(csv);
+      return;
+    }
+
+    const safeState = sanitizeStateForClient(state, authedReq.authUser?.role || 'ADMIN');
+    res.json({
+      ok: true,
+      backup: {
+        app: 'JETCYBERNET-SMARTOLT',
+        version: '3.0',
+        exportedAtWib: `${nowWib} WIB`,
+        exportedBy: authedReq.authUser?.username || 'admin',
+        tenantId,
+        summary: buildFullStateSummary(safeState),
+        branding,
+        state: safeState,
+      },
+    });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: (err as Error).message });
+  }
+});
+
+// POST /api/backup/restore — Admin-only restore database strictly within own tenant (ALL tables + optional branding)
 app.post('/api/backup/restore', requireRoles('ADMIN'), async (req, res) => {
   try {
     const authedReq = req as AuthedRequest;
@@ -6261,10 +6891,15 @@ app.post('/api/backup/restore', requireRoles('ADMIN'), async (req, res) => {
       return;
     }
 
-    const { snapshotId, state: uploadedState, mode = 'OVERWRITE' } = (req.body ||
-      {}) as {
+    const {
+      snapshotId,
+      state: uploadedState,
+      branding: uploadedBranding,
+      mode = 'OVERWRITE',
+    } = (req.body || {}) as {
       snapshotId?: number;
       state?: SmartOltDatabaseState;
+      branding?: Partial<AppBrandingRecord>;
       mode?: 'OVERWRITE' | 'MERGE';
     };
 
@@ -6360,31 +6995,75 @@ app.post('/api/backup/restore', requireRoles('ADMIN'), async (req, res) => {
               )
             ),
             vlans: mergeById(currentState.vlans, incomingState.vlans || []),
+            tcont_profiles: mergeById(
+              currentState.tcont_profiles || [],
+              incomingState.tcont_profiles || []
+            ),
+            speed_profiles: mergeById(
+              currentState.speed_profiles,
+              incomingState.speed_profiles || []
+            ),
+            onu_types: mergeById(
+              currentState.onu_types || [],
+              incomingState.onu_types || []
+            ),
+            tr069_profiles: mergeById(
+              currentState.tr069_profiles || [],
+              incomingState.tr069_profiles || []
+            ),
             zones: mergeById(currentState.zones, incomingState.zones || []),
             sectors: mergeById(
               currentState.sectors || [],
               incomingState.sectors || []
             ),
             odbs: mergeById(currentState.odbs, incomingState.odbs || []),
-            speed_profiles: mergeById(
-              currentState.speed_profiles,
-              incomingState.speed_profiles || []
-            ),
+            tasks: mergeById(currentState.tasks || [], incomingState.tasks || []),
             onus: mergeById(currentState.onus, incomingState.onus || []),
-            users: restoredUsers,
             provisioning_logs: mergeById(
               currentState.provisioning_logs,
               incomingState.provisioning_logs || []
             ),
+            auto_provisioning_tasks: mergeById(
+              currentState.auto_provisioning_tasks || [],
+              incomingState.auto_provisioning_tasks || []
+            ),
+            auto_provisioning_history: mergeById(
+              currentState.auto_provisioning_history || [],
+              incomingState.auto_provisioning_history || []
+            ),
+            task_audit_logs: mergeById(
+              currentState.task_audit_logs || [],
+              incomingState.task_audit_logs || []
+            ),
+            users: restoredUsers,
           }
         : {
             ...INITIAL_DB_STATE,
             ...incomingState,
             sectors: incomingState.sectors || [],
+            tcont_profiles: incomingState.tcont_profiles || INITIAL_DB_STATE.tcont_profiles,
+            onu_types: incomingState.onu_types || [],
+            tr069_profiles: incomingState.tr069_profiles || INITIAL_DB_STATE.tr069_profiles,
+            tasks: incomingState.tasks || [],
+            auto_provisioning_tasks: incomingState.auto_provisioning_tasks || [],
+            auto_provisioning_history: incomingState.auto_provisioning_history || [],
+            task_audit_logs: incomingState.task_audit_logs || [],
             users: restoredUsers,
           };
 
     await saveDatabaseState(finalState, tenantId);
+
+    let restoredBranding: AppBrandingRecord | null = null;
+    if (uploadedBranding && typeof uploadedBranding === 'object') {
+      const cleanBrand = sanitizeAppBrandingInput(uploadedBranding);
+      if (cleanBrand.ok) {
+        restoredBranding = await saveAppBranding(
+          { ...cleanBrand.data, updated_at: new Date().toISOString() },
+          tenantId
+        );
+      }
+    }
+
     // Cabut sesi user lain di tenant ini saja selain Admin yang sedang melakukan restore penuh
     if (mode === 'OVERWRITE') {
       sqliteDb
@@ -6396,15 +7075,9 @@ app.post('/api/backup/restore', requireRoles('ADMIN'), async (req, res) => {
     res.json({
       ok: true,
       state: sanitizeStateForClient(finalState, authUser.role),
+      branding: restoredBranding,
       snapshots,
-      summary: {
-        olts: finalState.olts.length,
-        onus: finalState.onus.length,
-        zones: finalState.zones.length,
-        sectors: (finalState.sectors || []).length,
-        odbs: finalState.odbs.length,
-        users: (finalState.users || []).length,
-      },
+      summary: buildFullStateSummary(finalState),
     });
   } catch (err) {
     res.status(500).json({ ok: false, error: (err as Error).message });

@@ -21,6 +21,12 @@ import {
   Lock,
   Unlock,
   Clock,
+  Download,
+  Upload,
+  FileSpreadsheet,
+  FileJson,
+  ChevronDown,
+  Database,
 } from 'lucide-react';
 import { TenantWithStats } from '../services/mockDatabase';
 import { apiFetch as fetch } from '../services/authSession';
@@ -41,6 +47,115 @@ const PRESET_ISOLATION_REASONS = [
   'Masa aktif sewa aplikasi telah berakhir. Hubungi Superadmin untuk perpanjangan layanan.',
   'Akun dinonaktifkan sementara untuk pemeriksaan administrasi / keamanan.',
 ];
+
+interface ImportedTenantRow {
+  id?: string;
+  slug?: string;
+  company_name: string;
+  owner_name?: string;
+  admin_username?: string;
+  admin_email?: string;
+  admin_password?: string;
+  phone?: string;
+  plan_name?: string;
+  monthly_price?: number;
+  status?: 'ACTIVE' | 'ISOLATED';
+  isolation_reason?: string;
+  isolated_at?: string | null;
+  expires_at?: string | null;
+  max_olts?: number;
+  max_users?: number;
+  notes?: string;
+  created_at?: string;
+  branding?: Record<string, unknown>;
+  workspace?: { olts?: unknown[]; onus?: unknown[]; [key: string]: unknown };
+}
+
+function parseCsvLine(line: string): string[] {
+  const result: string[] = [];
+  let cur = '';
+  let inQuotes = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (inQuotes) {
+      if (ch === '"' && line[i + 1] === '"') {
+        cur += '"';
+        i++;
+      } else if (ch === '"') {
+        inQuotes = false;
+      } else {
+        cur += ch;
+      }
+    } else if (ch === '"') {
+      inQuotes = true;
+    } else if (ch === ',') {
+      result.push(cur);
+      cur = '';
+    } else {
+      cur += ch;
+    }
+  }
+  result.push(cur);
+  return result.map((cell) => {
+    const trimmed = cell.trim();
+    return /^'[=+\-@\t\r]/.test(trimmed) ? trimmed.slice(1) : trimmed;
+  });
+}
+
+function parseBillingCsvToRows(text: string): ImportedTenantRow[] {
+  const clean = text.replace(/^\uFEFF/, '');
+  const rawLines: string[] = [];
+  let cur = '';
+  let inQuotes = false;
+  for (let i = 0; i < clean.length; i++) {
+    const ch = clean[i];
+    if (ch === '"') {
+      inQuotes = !inQuotes;
+      cur += ch;
+    } else if ((ch === '\n' || ch === '\r') && !inQuotes) {
+      if (ch === '\r' && clean[i + 1] === '\n') i++;
+      if (cur.trim()) rawLines.push(cur);
+      cur = '';
+    } else {
+      cur += ch;
+    }
+  }
+  if (cur.trim()) rawLines.push(cur);
+  if (rawLines.length < 2) return [];
+
+  const headers = parseCsvLine(rawLines[0]).map((h) => h.toLowerCase().trim());
+  const rows: ImportedTenantRow[] = [];
+  for (let r = 1; r < rawLines.length; r++) {
+    const cols = parseCsvLine(rawLines[r]);
+    const obj: Record<string, string> = {};
+    headers.forEach((h, idx) => {
+      obj[h] = cols[idx] ?? '';
+    });
+    const companyName = obj.company_name || obj.nama_isp || obj.nama || '';
+    if (!companyName.trim()) continue;
+    rows.push({
+      id: obj.id || undefined,
+      slug: obj.slug || undefined,
+      company_name: companyName.trim(),
+      owner_name: obj.owner_name || obj.pemilik || '',
+      admin_username: obj.admin_username || obj.username || '',
+      admin_email: obj.admin_email || obj.email || '',
+      admin_password: obj.admin_password || obj.password || undefined,
+      phone: obj.phone || obj.hp || obj.no_hp || '',
+      plan_name: obj.plan_name || obj.paket || 'Standard ISP',
+      monthly_price: Number(String(obj.monthly_price || obj.harga || '0').replace(/[^0-9.-]/g, '')) || 0,
+      status: String(obj.status || 'ACTIVE').toUpperCase() === 'ISOLATED' ? 'ISOLATED' : 'ACTIVE',
+      isolation_reason: obj.isolation_reason || obj.alasan_isolir || '',
+      isolated_at: obj.isolated_at || null,
+      expires_at: obj.expires_at || obj.expired || null,
+      max_olts: Number(obj.max_olts || 0) || 0,
+      max_users: Number(obj.max_users || 0) || 0,
+      notes: obj.notes || obj.catatan || '',
+      created_at: obj.created_at || undefined,
+    });
+  }
+  return rows;
+}
 
 export const TenantManagerView: React.FC<TenantManagerViewProps> = ({
   onImpersonateSuccess,
@@ -101,6 +216,33 @@ export const TenantManagerView: React.FC<TenantManagerViewProps> = ({
     password: string;
     planName: string;
     expiresAt: string | null;
+  } | null>(null);
+
+  // Export & Import Billing State
+  const [showExportMenu, setShowExportMenu] = useState<boolean>(false);
+  const [exportBusy, setExportBusy] = useState<boolean>(false);
+  const [showImportModal, setShowImportModal] = useState<boolean>(false);
+  const [importFileName, setImportFileName] = useState<string>('');
+  const [importRows, setImportRows] = useState<ImportedTenantRow[]>([]);
+  const [importHasWorkspaces, setImportHasWorkspaces] = useState<boolean>(false);
+  const [importWorkspacesChecked, setImportWorkspacesChecked] = useState<boolean>(true);
+  const [importMode, setImportMode] = useState<'MERGE' | 'ADD_ONLY'>('MERGE');
+  const [importDefaultPassword, setImportDefaultPassword] = useState<string>('');
+  const [importBusy, setImportBusy] = useState<boolean>(false);
+  const [importError, setImportError] = useState<string | null>(null);
+  const [importResult, setImportResult] = useState<{
+    total_received: number;
+    created: number;
+    updated: number;
+    skipped: number;
+    workspaces_restored: number;
+    brandings_restored: number;
+    errors: string[];
+    default_credentials: Array<{
+      company_name: string;
+      admin_username: string;
+      password: string;
+    }>;
   } | null>(null);
 
   const loadTenants = useCallback(async () => {
@@ -413,6 +555,217 @@ export const TenantManagerView: React.FC<TenantManagerViewProps> = ({
       maximumFractionDigits: 0,
     }).format(amount || 0);
 
+  const totalMrr = tenants.reduce(
+    (sum, t) => sum + (t.status === 'ACTIVE' ? Number(t.monthly_price || 0) : 0),
+    0
+  );
+
+  const handleExportBilling = async (
+    format: 'csv' | 'json' | 'full_json'
+  ) => {
+    setShowExportMenu(false);
+    setExportBusy(true);
+    try {
+      const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+      if (format === 'csv') {
+        const resp = await fetch('/api/superadmin/tenants/export?format=csv');
+        if (!resp.ok) {
+          showToast('Gagal mengunduh CSV billing penyewa.');
+          return;
+        }
+        const blob = await resp.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `smartolt-billing-penyewa-${stamp}.csv`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        showToast('✓ File CSV Billing Penyewa (Excel) berhasil diunduh.');
+        return;
+      }
+
+      const includeWs = format === 'full_json';
+      const resp = await fetch(
+        `/api/superadmin/tenants/export?format=json${includeWs ? '&include_workspaces=1' : ''}`
+      );
+      const data = await resp.json();
+      if (!resp.ok || !data?.ok || !data?.exportData) {
+        showToast(data?.error || 'Gagal mengekspor data billing.');
+        return;
+      }
+      const blob = new Blob([JSON.stringify(data.exportData, null, 2)], {
+        type: 'application/json;charset=utf-8',
+      });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = includeWs
+        ? `smartolt-billing-full-workspaces-${stamp}.json`
+        : `smartolt-billing-penyewa-${stamp}.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast(
+        includeWs
+          ? `✓ Export Lengkap Billing + Database & Branding (${data.exportData.summary?.total_tenants || 0} penyewa) berhasil diunduh.`
+          : `✓ Export JSON Billing (${data.exportData.summary?.total_tenants || 0} penyewa) berhasil diunduh.`
+      );
+    } catch {
+      showToast('Gagal terhubung ke server saat mengekspor data billing.');
+    } finally {
+      setExportBusy(false);
+    }
+  };
+
+  const handleDownloadCsvTemplate = () => {
+    const headers = [
+      'company_name',
+      'owner_name',
+      'admin_username',
+      'admin_email',
+      'admin_password',
+      'phone',
+      'plan_name',
+      'monthly_price',
+      'status',
+      'expires_at',
+      'isolation_reason',
+      'max_olts',
+      'max_users',
+      'notes',
+    ];
+    const sample = [
+      'PT Contoh Fiber Nusantara',
+      'Budi Santoso',
+      'budifiber',
+      'budi@contohfiber.id',
+      'PasswordAman123',
+      '081234567890',
+      'ISP Pro',
+      '250000',
+      'ACTIVE',
+      '2027-01-31',
+      '',
+      '5',
+      '10',
+      'Pelanggan sewa bulanan',
+    ];
+    const csv = '\uFEFF' + [headers.join(','), sample.join(',')].join('\r\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'template-import-billing-smartolt.csv';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
+
+  const openImportBillingModal = () => {
+    setImportFileName('');
+    setImportRows([]);
+    setImportHasWorkspaces(false);
+    setImportWorkspacesChecked(true);
+    setImportMode('MERGE');
+    setImportDefaultPassword('');
+    setImportError(null);
+    setImportResult(null);
+    setShowImportModal(true);
+  };
+
+  const handleImportFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setImportError(null);
+    setImportResult(null);
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const rawText = String(reader.result || '');
+        const lowerName = file.name.toLowerCase();
+        let parsedRows: ImportedTenantRow[] = [];
+        let hasWs = false;
+
+        if (lowerName.endsWith('.csv') || (!rawText.trim().startsWith('{') && !rawText.trim().startsWith('['))) {
+          parsedRows = parseBillingCsvToRows(rawText);
+        } else {
+          const json = JSON.parse(rawText);
+          const list = Array.isArray(json)
+            ? json
+            : Array.isArray(json?.tenants)
+            ? json.tenants
+            : [];
+          parsedRows = list.filter(
+            (item: unknown) => item && typeof item === 'object' && 'company_name' in (item as Record<string, unknown>)
+          ) as ImportedTenantRow[];
+          hasWs = parsedRows.some(
+            (r) =>
+              (r.workspace && Array.isArray(r.workspace.olts)) ||
+              (r.branding && typeof r.branding === 'object')
+          );
+        }
+
+        if (parsedRows.length === 0) {
+          setImportError(
+            'Tidak ada baris data billing/penyewa valid yang ditemukan. Pastikan format .json atau .csv sesuai template.'
+          );
+          setImportRows([]);
+          return;
+        }
+        setImportFileName(file.name);
+        setImportRows(parsedRows);
+        setImportHasWorkspaces(hasWs);
+        setImportWorkspacesChecked(hasWs);
+      } catch {
+        setImportError('Gagal membaca file. Pastikan file JSON atau CSV valid.');
+        setImportRows([]);
+      }
+    };
+    reader.readAsText(file);
+  };
+
+  const handleConfirmImportBilling = async () => {
+    if (importRows.length === 0) return;
+    if (importDefaultPassword.trim() && importDefaultPassword.trim().length < 6) {
+      setImportError('Password default minimal 6 karakter (atau kosongkan untuk otomatis acak).');
+      return;
+    }
+    setImportError(null);
+    setImportBusy(true);
+    try {
+      const resp = await fetch('/api/superadmin/tenants/import', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          tenants: importRows,
+          mode: importMode,
+          importWorkspaces: importHasWorkspaces && importWorkspacesChecked,
+          defaultPassword: importDefaultPassword.trim() || undefined,
+        }),
+      });
+      const data = await resp.json();
+      if (!resp.ok || !data?.ok) {
+        setImportError(data?.error || 'Gagal mengimpor data billing.');
+        return;
+      }
+      if (Array.isArray(data.tenants)) {
+        setTenants(data.tenants);
+      } else {
+        await loadTenants();
+      }
+      setImportResult(data.summary);
+      showToast(data.message || '✓ Import data billing berhasil.');
+    } catch {
+      setImportError('Gagal terhubung ke server saat mengimpor data billing.');
+    } finally {
+      setImportBusy(false);
+    }
+  };
+
   return (
     <div className="space-y-5">
       {/* Header */}
@@ -431,6 +784,87 @@ export const TenantManagerView: React.FC<TenantManagerViewProps> = ({
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {/* Export Billing Dropdown */}
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setShowExportMenu((prev) => !prev)}
+              disabled={exportBusy}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#cbd5e1] dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-xs font-semibold text-[#334155] dark:text-slate-200 transition hover:border-[#2563eb] hover:bg-[#eff6ff] dark:hover:bg-slate-700 disabled:opacity-50"
+            >
+              <Download className="h-3.5 w-3.5 text-[#2563eb] dark:text-sky-400" />
+              {exportBusy ? 'Exporting...' : 'Export Data'}
+              <ChevronDown className="h-3.5 w-3.5 opacity-70" />
+            </button>
+            {showExportMenu && (
+              <>
+                <div
+                  className="fixed inset-0 z-30"
+                  onClick={() => setShowExportMenu(false)}
+                />
+                <div className="absolute right-0 z-40 mt-1.5 w-72 overflow-hidden rounded-xl border border-[#e5e7eb] dark:border-slate-700 bg-white dark:bg-[#111827] py-1.5 shadow-2xl">
+                  <div className="border-b border-[#e5e7eb] dark:border-slate-800 px-3.5 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-[#6b7280] dark:text-slate-400">
+                    Export Semua Data Billing
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void handleExportBilling('csv')}
+                    className="flex w-full items-start gap-2.5 px-3.5 py-2.5 text-left text-xs transition hover:bg-[#f3f6fc] dark:hover:bg-slate-800"
+                  >
+                    <FileSpreadsheet className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                    <div>
+                      <div className="font-semibold text-[#111827] dark:text-slate-100">
+                        Export CSV (Excel)
+                      </div>
+                      <div className="text-[11px] text-[#6b7280] dark:text-slate-400">
+                        Paket, harga, jatuh tempo, isolir, kuota &amp; usage
+                      </div>
+                    </div>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleExportBilling('json')}
+                    className="flex w-full items-start gap-2.5 px-3.5 py-2.5 text-left text-xs transition hover:bg-[#f3f6fc] dark:hover:bg-slate-800"
+                  >
+                    <FileJson className="mt-0.5 h-4 w-4 shrink-0 text-[#2563eb] dark:text-sky-400" />
+                    <div>
+                      <div className="font-semibold text-[#111827] dark:text-slate-100">
+                        Export JSON (Billing &amp; Penyewa)
+                      </div>
+                      <div className="text-[11px] text-[#6b7280] dark:text-slate-400">
+                        Semua data sewa &amp; status untuk migrasi cepat
+                      </div>
+                    </div>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleExportBilling('full_json')}
+                    className="flex w-full items-start gap-2.5 px-3.5 py-2.5 text-left text-xs transition hover:bg-[#f3f6fc] dark:hover:bg-slate-800"
+                  >
+                    <Database className="mt-0.5 h-4 w-4 shrink-0 text-purple-600 dark:text-purple-400" />
+                    <div>
+                      <div className="font-semibold text-[#111827] dark:text-slate-100">
+                        Export Lengkap (+ DB &amp; Branding)
+                      </div>
+                      <div className="text-[11px] text-[#6b7280] dark:text-slate-400">
+                        Seluruh billing + semua OLT, ONU, User &amp; Branding
+                      </div>
+                    </div>
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+
+          <button
+            type="button"
+            onClick={openImportBillingModal}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[#cbd5e1] dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-xs font-semibold text-[#334155] dark:text-slate-200 transition hover:border-emerald-500 hover:bg-emerald-50 dark:hover:bg-slate-700"
+          >
+            <Upload className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+            Import Data
+          </button>
+
           <button
             type="button"
             onClick={() => void loadTenants()}
@@ -475,7 +909,7 @@ export const TenantManagerView: React.FC<TenantManagerViewProps> = ({
             {activeTenants}
           </div>
           <div className="mt-1 text-[11px] text-[#0f5132] dark:text-emerald-200/70">
-            Dapat login &amp; kelola OLT
+            MRR Aktif: <span className="font-mono font-semibold">{formatRupiah(totalMrr)}</span>/bln
           </div>
         </div>
 
@@ -1332,6 +1766,287 @@ export const TenantManagerView: React.FC<TenantManagerViewProps> = ({
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Import Billing & Penyewa Modal */}
+      {showImportModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs"
+          onClick={() => !importBusy && setShowImportModal(false)}
+        >
+          <div
+            className="max-h-[92vh] w-full max-w-3xl overflow-y-auto rounded-2xl border border-[#e5e7eb] dark:border-slate-700 bg-white dark:bg-[#111827] text-xs shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-[#e5e7eb] dark:border-slate-800 px-6 py-4">
+              <div>
+                <h3 className="text-base font-bold text-[#111827] dark:text-white">
+                  Import Data Billing &amp; Penyewa SaaS
+                </h3>
+                <p className="mt-0.5 text-[11px] text-[#6b7280] dark:text-slate-400">
+                  Unggah file <span className="font-mono">.json</span> (Billing / Full Workspace) atau{' '}
+                  <span className="font-mono">.csv</span> (Excel) untuk membuat atau memperbarui data billing secara massal.
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={importBusy}
+                onClick={() => setShowImportModal(false)}
+                className="rounded-lg p-1.5 text-[#6b7280] hover:bg-[#f3f4f6] dark:text-slate-400 dark:hover:bg-slate-800"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="space-y-4 p-6">
+              {/* Upload + Template */}
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed border-[#cbd5e1] dark:border-slate-700 bg-[#f9fafb] dark:bg-slate-900/60 p-4">
+                <div className="flex flex-wrap items-center gap-3">
+                  <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg bg-[#2563eb] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#1d4ed8]">
+                    <Upload className="h-3.5 w-3.5" />
+                    <span>Pilih File (.json / .csv)</span>
+                    <input
+                      type="file"
+                      accept=".json,.csv,application/json,text/csv"
+                      onChange={handleImportFileSelect}
+                      className="hidden"
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    onClick={handleDownloadCsvTemplate}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-[#d1d5db] dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-xs font-semibold text-[#374151] dark:text-slate-200 transition hover:bg-[#f3f4f6] dark:hover:bg-slate-700"
+                  >
+                    <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+                    Template CSV
+                  </button>
+                </div>
+                {importFileName ? (
+                  <span className="font-mono text-[11px] font-medium text-emerald-700 dark:text-emerald-400">
+                    {importFileName} ({importRows.length} baris)
+                  </span>
+                ) : (
+                  <span className="text-[11px] text-[#6b7280] dark:text-slate-400">
+                    Belum ada file dipilih
+                  </span>
+                )}
+              </div>
+
+              {/* Options */}
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="rounded-xl border border-[#e5e7eb] dark:border-slate-800 bg-[#f9fafb] dark:bg-slate-900/50 p-3">
+                  <label className="mb-1.5 block text-[11px] font-semibold uppercase tracking-wide text-[#6b7280] dark:text-slate-400">
+                    Mode Import
+                  </label>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setImportMode('MERGE')}
+                      className={`rounded-lg px-2.5 py-1.5 text-[11px] font-semibold transition ${
+                        importMode === 'MERGE'
+                          ? 'bg-[#2563eb] text-white'
+                          : 'border border-[#e5e7eb] dark:border-slate-700 bg-white dark:bg-slate-800 text-[#374151] dark:text-slate-300'
+                      }`}
+                    >
+                      Merge / Update
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setImportMode('ADD_ONLY')}
+                      className={`rounded-lg px-2.5 py-1.5 text-[11px] font-semibold transition ${
+                        importMode === 'ADD_ONLY'
+                          ? 'bg-[#2563eb] text-white'
+                          : 'border border-[#e5e7eb] dark:border-slate-700 bg-white dark:bg-slate-800 text-[#374151] dark:text-slate-300'
+                      }`}
+                    >
+                      Tambah Baru Saja
+                    </button>
+                  </div>
+                </div>
+
+                <div className="rounded-xl border border-[#e5e7eb] dark:border-slate-800 bg-[#f9fafb] dark:bg-slate-900/50 p-3">
+                  <label className="mb-1.5 block text-[11px] font-semibold uppercase tracking-wide text-[#6b7280] dark:text-slate-400">
+                    Password Default Penyewa Baru
+                  </label>
+                  <input
+                    type="text"
+                    value={importDefaultPassword}
+                    onChange={(e) => setImportDefaultPassword(e.target.value)}
+                    placeholder="Kosongkan = acak otomatis"
+                    className="w-full rounded-lg border border-[#d1d5db] dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-1.5 text-xs text-[#111827] dark:text-white"
+                  />
+                </div>
+              </div>
+
+              {importHasWorkspaces && (
+                <label className="flex cursor-pointer items-center gap-2.5 rounded-xl border border-purple-200 dark:border-purple-500/30 bg-purple-50 dark:bg-purple-500/10 px-4 py-2.5 text-xs text-purple-800 dark:text-purple-200">
+                  <input
+                    type="checkbox"
+                    checked={importWorkspacesChecked}
+                    onChange={(e) => setImportWorkspacesChecked(e.target.checked)}
+                    className="h-4 w-4 accent-purple-600"
+                  />
+                  <span>
+                    <strong>Ikut restore database OLT/ONU, User, Profil &amp; Branding</strong> yang ada di dalam file JSON ini
+                  </span>
+                </label>
+              )}
+
+              {importError && (
+                <div className="rounded-xl border border-rose-200 dark:border-rose-500/35 bg-rose-50 dark:bg-rose-500/15 px-4 py-2.5 text-xs font-medium text-rose-700 dark:text-rose-300">
+                  {importError}
+                </div>
+              )}
+
+              {/* Preview Table */}
+              {importRows.length > 0 && !importResult && (
+                <div className="space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#374151] dark:text-slate-300">
+                    <span className="font-semibold">
+                      Preview Data ({importRows.length} penyewa)
+                    </span>
+                    <span className="font-mono">
+                      Total Billing:{' '}
+                      <strong className="text-emerald-700 dark:text-emerald-400">
+                        {formatRupiah(
+                          importRows.reduce((s, r) => s + Number(r.monthly_price || 0), 0)
+                        )}
+                        /bln
+                      </strong>
+                    </span>
+                  </div>
+                  <div className="max-h-56 overflow-auto rounded-xl border border-[#e5e7eb] dark:border-slate-700">
+                    <table className="w-full min-w-[600px] text-left text-[11px]">
+                      <thead className="sticky top-0 border-b border-[#e5e7eb] dark:border-slate-700 bg-[#f9fafb] dark:bg-slate-800 text-[10px] font-semibold uppercase text-[#6b7280] dark:text-slate-300">
+                        <tr>
+                          <th className="px-3 py-2">Perusahaan / ISP</th>
+                          <th className="px-3 py-2">Username</th>
+                          <th className="px-3 py-2">Paket</th>
+                          <th className="px-3 py-2">Harga/bln</th>
+                          <th className="px-3 py-2">Jatuh Tempo</th>
+                          <th className="px-3 py-2">Status</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[#e5e7eb] dark:divide-slate-800 bg-white dark:bg-[#111827]">
+                        {importRows.slice(0, 50).map((row, i) => (
+                          <tr key={i} className="hover:bg-[#f8faff] dark:hover:bg-slate-800/60">
+                            <td className="px-3 py-2 font-semibold text-[#111827] dark:text-slate-100">
+                              {row.company_name}
+                              {row.workspace && Array.isArray(row.workspace.olts) && (
+                                <span className="ml-1.5 rounded bg-purple-100 dark:bg-purple-500/20 px-1.5 py-0.5 font-mono text-[9px] text-purple-700 dark:text-purple-300">
+                                  +DB
+                                </span>
+                              )}
+                            </td>
+                            <td className="px-3 py-2 font-mono text-[#374151] dark:text-slate-300">
+                              {row.admin_username || '(auto)'}
+                            </td>
+                            <td className="px-3 py-2 text-[#374151] dark:text-slate-300">
+                              {row.plan_name || 'Standard ISP'}
+                            </td>
+                            <td className="px-3 py-2 font-mono text-[#111827] dark:text-slate-100">
+                              {formatRupiah(Number(row.monthly_price || 0))}
+                            </td>
+                            <td className="px-3 py-2 font-mono text-[#6b7280] dark:text-slate-400">
+                              {row.expires_at || 'Unlimited'}
+                            </td>
+                            <td className="px-3 py-2">
+                              <span
+                                className={`inline-flex rounded-md px-1.5 py-0.5 text-[10px] font-semibold ${
+                                  row.status === 'ISOLATED'
+                                    ? 'bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300'
+                                    : 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                                }`}
+                              >
+                                {row.status === 'ISOLATED' ? 'ISOLATED' : 'ACTIVE'}
+                              </span>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+
+              {/* Import Result Summary */}
+              {importResult && (
+                <div className="space-y-3 rounded-xl border border-emerald-200 dark:border-emerald-500/35 bg-emerald-50 dark:bg-emerald-500/10 p-4">
+                  <div className="font-bold text-emerald-800 dark:text-emerald-300">
+                    ✓ Import Data Billing Selesai
+                  </div>
+                  <div className="flex flex-wrap gap-2 font-mono text-[11px]">
+                    <span className="rounded-md bg-white dark:bg-slate-900 px-2.5 py-1 text-emerald-700 dark:text-emerald-300">
+                      Baru: {importResult.created}
+                    </span>
+                    <span className="rounded-md bg-white dark:bg-slate-900 px-2.5 py-1 text-[#2563eb] dark:text-sky-300">
+                      Diperbarui: {importResult.updated}
+                    </span>
+                    <span className="rounded-md bg-white dark:bg-slate-900 px-2.5 py-1 text-[#6b7280] dark:text-slate-300">
+                      Dilewati: {importResult.skipped}
+                    </span>
+                    {importResult.workspaces_restored > 0 && (
+                      <span className="rounded-md bg-white dark:bg-slate-900 px-2.5 py-1 text-purple-700 dark:text-purple-300">
+                        DB Workspace: {importResult.workspaces_restored}
+                      </span>
+                    )}
+                    {importResult.brandings_restored > 0 && (
+                      <span className="rounded-md bg-white dark:bg-slate-900 px-2.5 py-1 text-amber-700 dark:text-amber-300">
+                        Branding: {importResult.brandings_restored}
+                      </span>
+                    )}
+                  </div>
+                  {importResult.default_credentials.length > 0 && (
+                    <div className="rounded-lg border border-amber-200 dark:border-amber-500/30 bg-white dark:bg-slate-900 p-3">
+                      <div className="mb-1.5 text-[11px] font-semibold text-amber-700 dark:text-amber-300">
+                        Kredensial Akun Baru (simpan sekarang):
+                      </div>
+                      <div className="max-h-32 space-y-1 overflow-y-auto font-mono text-[11px]">
+                        {importResult.default_credentials.map((cred, i) => (
+                          <div key={i} className="flex flex-wrap items-center justify-between gap-2 text-[#111827] dark:text-slate-200">
+                            <span>{cred.company_name}</span>
+                            <span>
+                              user: <strong>{cred.admin_username}</strong> · pass: <strong>{cred.password}</strong>
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                  {importResult.errors.length > 0 && (
+                    <div className="text-[11px] text-rose-700 dark:text-rose-300">
+                      Catatan: {importResult.errors.join(' | ')}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              <div className="flex items-center justify-end gap-2 border-t border-[#e5e7eb] dark:border-slate-800 pt-4">
+                <button
+                  type="button"
+                  disabled={importBusy}
+                  onClick={() => setShowImportModal(false)}
+                  className="rounded-lg border border-[#d1d5db] dark:border-slate-700 bg-white dark:bg-slate-800 px-4 py-2 font-semibold text-[#374151] dark:text-slate-200 hover:bg-[#f3f4f6] dark:hover:bg-slate-700"
+                >
+                  {importResult ? 'Tutup' : 'Batal'}
+                </button>
+                {!importResult && (
+                  <button
+                    type="button"
+                    disabled={importBusy || importRows.length === 0}
+                    onClick={() => void handleConfirmImportBilling()}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2 font-bold text-white transition hover:bg-emerald-500 disabled:opacity-40"
+                  >
+                    <Upload className="h-3.5 w-3.5" />
+                    {importBusy
+                      ? 'Mengimpor...'
+                      : `Jalankan Import (${importRows.length} Data)`}
+                  </button>
+                )}
+              </div>
+            </div>
           </div>
         </div>
       )}

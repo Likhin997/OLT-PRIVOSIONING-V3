@@ -2947,6 +2947,11 @@ down    Tx :11.026(dbm)       Rx :-23.190(dbm)      34.216(db)`
   const [restoreMode, setRestoreMode] = useState<'OVERWRITE' | 'MERGE'>('OVERWRITE');
   const [uploadedBackupState, setUploadedBackupState] =
     useState<SmartOltDatabaseState | null>(null);
+  const [uploadedBackupBranding, setUploadedBackupBranding] = useState<{
+    brand_name?: string;
+    brand_logo?: string;
+    page_title?: string;
+  } | null>(null);
   const [uploadedBackupFileName, setUploadedBackupFileName] =
     useState<string>('');
   const [uploadedBackupMeta, setUploadedBackupMeta] = useState<{
@@ -3202,37 +3207,83 @@ down    Tx :11.026(dbm)       Rx :-23.190(dbm)      34.216(db)`
     void loadBackupSnapshots();
   };
 
-  const handleDownloadFullBackupJson = () => {
+  const handleDownloadFullBackupJson = async () => {
     const nowWib = formatJakartaDateTime();
     const safeStamp = nowWib.replace(/[:\s]/g, '-');
-    const payload = {
+    let payload: Record<string, unknown> = {
       app: 'JETCYBERNET-SMARTOLT',
-      version: '2.4',
+      version: '3.0',
       exportedAtWib: `${nowWib} WIB`,
       exportedBy: currentUser?.username || 'admin',
       summary: {
         olts: db.olts.length,
         onus: db.onus.length,
+        vlans: db.vlans.length,
+        tcont_profiles: (db.tcont_profiles || []).length,
+        speed_profiles: (db.speed_profiles || []).length,
+        onu_types: (db.onu_types || []).length,
+        tr069_profiles: (db.tr069_profiles || []).length,
         zones: db.zones.length,
         sectors: (db.sectors || []).length,
         odbs: db.odbs.length,
-        vlans: db.vlans.length,
+        tasks: (db.tasks || []).length,
+        auto_provisioning_tasks: (db.auto_provisioning_tasks || []).length,
+        provisioning_logs: (db.provisioning_logs || []).length,
         users: (db.users || []).length,
+      },
+      branding: {
+        brand_name: appBrandName,
+        brand_logo: appBrandLogo,
       },
       state: db,
     };
+    try {
+      const resp = await fetch('/api/backup/export?format=json');
+      if (resp.ok) {
+        const data = await resp.json();
+        if (data?.ok && data?.backup) {
+          payload = data.backup;
+        }
+      }
+    } catch {
+      // Fallback to in-memory state if offline
+    }
     const blob = new Blob([JSON.stringify(payload, null, 2)], {
       type: 'application/json;charset=utf-8',
     });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `jetcybernet-smartolt-backup-${safeStamp}.json`;
+    a.download = `jetcybernet-smartolt-full-backup-${safeStamp}.json`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
-    showToast(`✓ File Full Backup (.json) berhasil diunduh (${nowWib} WIB).`);
+    showToast(`✓ File Full Backup Lengkap (.json) berhasil diunduh (${nowWib} WIB).`);
+  };
+
+  const handleDownloadOnusCsv = async () => {
+    const nowWib = formatJakartaDateTime();
+    const safeStamp = nowWib.replace(/[:\s]/g, '-');
+    try {
+      const resp = await fetch('/api/backup/export?format=csv');
+      if (!resp.ok) {
+        showToast('Gagal mengekspor CSV data ONU / pelanggan.');
+        return;
+      }
+      const blob = await resp.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `smartolt-data-onu-pelanggan-${safeStamp}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast('✓ File CSV Data Pelanggan / ONU (Excel) berhasil diunduh.');
+    } catch {
+      showToast('Gagal menghubungi server saat ekspor CSV.');
+    }
   };
 
   const handleDownloadOltCliConfig = (olt: OltRecord) => {
@@ -3373,9 +3424,13 @@ down    Tx :11.026(dbm)       Rx :-23.190(dbm)      34.216(db)`
             '✗ File JSON tidak valid: struktur data OLT/ONU tidak ditemukan.'
           );
           setUploadedBackupState(null);
+          setUploadedBackupBranding(null);
           return;
         }
         setUploadedBackupState(candidateState);
+        setUploadedBackupBranding(
+          raw && raw.branding && typeof raw.branding === 'object' ? raw.branding : null
+        );
         setUploadedBackupFileName(file.name);
         setUploadedBackupMeta({
           exportedAtWib: raw.exportedAtWib || undefined,
@@ -3387,6 +3442,7 @@ down    Tx :11.026(dbm)       Rx :-23.190(dbm)      34.216(db)`
       } catch {
         showToast('✗ Gagal membaca file backup: pastikan format JSON valid.');
         setUploadedBackupState(null);
+        setUploadedBackupBranding(null);
       }
     };
     reader.readAsText(file);
@@ -3401,6 +3457,7 @@ down    Tx :11.026(dbm)       Rx :-23.190(dbm)      34.216(db)`
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           state: uploadedBackupState,
+          branding: uploadedBackupBranding || undefined,
           mode: restoreMode,
         }),
       });
@@ -3410,14 +3467,19 @@ down    Tx :11.026(dbm)       Rx :-23.190(dbm)      34.216(db)`
         return;
       }
       setDb(data.state);
+      if (data.branding) {
+        if (data.branding.brand_name) setAppBrandName(data.branding.brand_name);
+        if (typeof data.branding.brand_logo === 'string') setAppBrandLogo(data.branding.brand_logo);
+      }
       if (Array.isArray(data.snapshots)) {
         setBackupSnapshots(data.snapshots);
       }
       setUploadedBackupState(null);
+      setUploadedBackupBranding(null);
       setUploadedBackupFileName('');
       setUploadedBackupMeta(null);
       showToast(
-        `✓ Restore berhasil (${restoreMode === 'MERGE' ? 'Gabung Data' : 'Full Restore'}): ${data.summary?.olts || 0} OLT, ${data.summary?.onus || 0} ONU, ${data.summary?.zones || 0} Zone!`
+        `✓ Restore berhasil (${restoreMode === 'MERGE' ? 'Gabung Data' : 'Full Restore'}): ${data.summary?.olts || 0} OLT, ${data.summary?.onus || 0} ONU, ${data.summary?.vlans || 0} VLAN, ${data.summary?.zones || 0} Zone!`
       );
     } catch {
       showToast('Gagal menghubungi server saat proses Restore.');
@@ -14234,17 +14296,25 @@ down    Tx :11.026(dbm)       Rx :-23.190(dbm)      34.216(db)`
                       </span>
                     </div>
                     <p className="mt-1.5 text-[11px] text-[#475569] dark:text-slate-300">
-                      Mengunduh seluruh data OLT ({db.olts.length}), ONU ({db.onus.length}), Zone ({db.zones.length}), RK/Sector ({(db.sectors || []).length}), Splitter/ODP ({db.odbs.length}), VLAN ({db.vlans.length}), dan User ({(db.users || []).length}) ke komputer Anda.
+                      Mengunduh seluruh data: OLT ({db.olts.length}), ONU ({db.onus.length}), VLAN ({db.vlans.length}), TCONT/Speed/TR-069 Profiles ({(db.tcont_profiles || []).length + (db.speed_profiles || []).length + (db.tr069_profiles || []).length}), Zone/RK/ODP ({db.zones.length + (db.sectors || []).length + db.odbs.length}), Auto-Prov ({(db.auto_provisioning_tasks || []).length}), User ({(db.users || []).length}) &amp; Branding.
                     </p>
                   </div>
-                  <div className="mt-4">
+                  <div className="mt-4 flex flex-col gap-2 sm:flex-row">
                     <button
                       type="button"
-                      onClick={handleDownloadFullBackupJson}
-                      className="inline-flex w-full items-center justify-center gap-2 rounded bg-emerald-600 px-4 py-2 text-xs font-bold text-white shadow hover:bg-emerald-500"
+                      onClick={() => void handleDownloadFullBackupJson()}
+                      className="inline-flex flex-1 items-center justify-center gap-2 rounded bg-emerald-600 px-3 py-2 text-xs font-bold text-white shadow hover:bg-emerald-500"
                     >
                       <Download className="h-3.5 w-3.5" />
-                      Download Full Backup (.json)
+                      Full Backup (.json)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleDownloadOnusCsv()}
+                      className="inline-flex items-center justify-center gap-1.5 rounded border border-emerald-500/40 bg-[#e6f7ee] dark:bg-emerald-950/60 px-3 py-2 text-xs font-bold text-emerald-700 dark:text-emerald-300 hover:bg-[#d1fae5] dark:hover:bg-emerald-900/70"
+                    >
+                      <Download className="h-3.5 w-3.5" />
+                      CSV Pelanggan/ONU
                     </button>
                   </div>
                 </div>
@@ -14362,12 +14432,24 @@ down    Tx :11.026(dbm)       Rx :-23.190(dbm)      34.216(db)`
                       <div className="font-bold text-emerald-700 dark:text-emerald-300">
                         Preview Isi File Backup:
                       </div>
-                      <div className="flex flex-wrap gap-2 font-mono text-[11px] text-[#334155] dark:text-slate-200">
+                      <div className="flex flex-wrap gap-1.5 font-mono text-[11px] text-[#334155] dark:text-slate-200">
                         <span className="rounded bg-slate-100 dark:bg-slate-800 px-2 py-0.5">
                           OLT: {uploadedBackupState.olts?.length || 0}
                         </span>
                         <span className="rounded bg-slate-100 dark:bg-slate-800 px-2 py-0.5">
                           ONU: {uploadedBackupState.onus?.length || 0}
+                        </span>
+                        <span className="rounded bg-slate-100 dark:bg-slate-800 px-2 py-0.5">
+                          VLAN: {uploadedBackupState.vlans?.length || 0}
+                        </span>
+                        <span className="rounded bg-slate-100 dark:bg-slate-800 px-2 py-0.5">
+                          Speed: {uploadedBackupState.speed_profiles?.length || 0}
+                        </span>
+                        <span className="rounded bg-slate-100 dark:bg-slate-800 px-2 py-0.5">
+                          TCONT: {uploadedBackupState.tcont_profiles?.length || 0}
+                        </span>
+                        <span className="rounded bg-slate-100 dark:bg-slate-800 px-2 py-0.5">
+                          TR-069: {uploadedBackupState.tr069_profiles?.length || 0}
                         </span>
                         <span className="rounded bg-slate-100 dark:bg-slate-800 px-2 py-0.5">
                           Zone: {uploadedBackupState.zones?.length || 0}
@@ -14376,11 +14458,19 @@ down    Tx :11.026(dbm)       Rx :-23.190(dbm)      34.216(db)`
                           RK/Sector: {(uploadedBackupState.sectors || []).length}
                         </span>
                         <span className="rounded bg-slate-100 dark:bg-slate-800 px-2 py-0.5">
-                          Splitter/ODP: {uploadedBackupState.odbs?.length || 0}
+                          ODP: {uploadedBackupState.odbs?.length || 0}
+                        </span>
+                        <span className="rounded bg-slate-100 dark:bg-slate-800 px-2 py-0.5">
+                          Auto-Prov: {(uploadedBackupState.auto_provisioning_tasks || []).length}
                         </span>
                         <span className="rounded bg-slate-100 dark:bg-slate-800 px-2 py-0.5">
                           User: {(uploadedBackupState.users || []).length}
                         </span>
+                        {uploadedBackupBranding && (
+                          <span className="rounded bg-purple-100 dark:bg-purple-500/20 px-2 py-0.5 text-purple-700 dark:text-purple-300">
+                            + Branding
+                          </span>
+                        )}
                       </div>
                     </div>
                     {isAdminUser ? (
