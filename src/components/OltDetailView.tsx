@@ -1313,7 +1313,7 @@ ${oltVlans
                           cli: `${olt.name}# show fan\nFanTray 1: Normal (Speed: 4200 RPM, Auto-Temp Mode)`,
                         })
                       }
-                      className="rounded border border-slate-500 bg-slate-700 px-2.5 py-1 text-[11px] font-bold text-[#0f172a] dark:text-white"
+                      className="rounded border border-slate-500 border border-[#d1d5db] dark:border-slate-600 bg-white dark:bg-slate-700 px-2.5 py-1 text-[11px] font-semibold text-[#374151] dark:text-white hover:bg-[#f3f4f6] dark:hover:bg-slate-600"
                     >
                       Configure
                     </button>
@@ -1390,7 +1390,7 @@ ${oltVlans
               </thead>
               <tbody className="divide-y divide-slate-200 dark:divide-[#1e3a5f]/70">
                 {oltCards.map((card) => (
-                  <tr key={card.id} className="hover:bg-slate-50 dark:hover:bg-[#edf2f9] dark:bg-[#132842]/50">
+                  <tr key={card.id} className="hover:bg-[#f8faff] dark:hover:bg-[#1e293b]/70">
                     <td className="px-4 py-3 font-mono text-[#0f172a] dark:text-white">{card.slot}</td>
                     <td className="px-4 py-3 font-mono text-[#0f172a] dark:text-white">{card.type}</td>
                     <td className="px-4 py-3 font-mono text-[#0f172a] dark:text-white">
@@ -1610,7 +1610,7 @@ ${oltVlans
                       const maxCap = p.max_onu_capacity || (isPortEpon ? 64 : 128);
                       const pct = Math.round((p.total_onus / maxCap) * 100);
                       return (
-                        <tr key={p.interface_name} className="hover:bg-slate-50 dark:hover:bg-[#edf2f9] dark:bg-[#132842]/50">
+                        <tr key={p.interface_name} className="hover:bg-[#f8faff] dark:hover:bg-[#1e293b]/70">
                           <td className="px-3 py-2.5 font-mono text-[#0f172a] dark:text-white">
                             {p.port_number}
                           </td>
@@ -1800,7 +1800,7 @@ ${oltVlans
               </thead>
               <tbody className="divide-y divide-slate-200 dark:divide-[#1e3a5f]/70">
                 {uplinkPorts.map((u) => (
-                  <tr key={u.id} className="hover:bg-slate-50 dark:hover:bg-[#edf2f9] dark:bg-[#132842]/50">
+                  <tr key={u.id} className="hover:bg-[#f8faff] dark:hover:bg-[#1e293b]/70">
                     <td className="px-3 py-3 font-mono font-bold text-[#2563eb] dark:text-sky-400">
                       {!isReadOnly ? (
                         <button
@@ -1847,7 +1847,7 @@ ${oltVlans
                         <button
                           type="button"
                           onClick={() => handleOpenConfigureUplink(u)}
-                          className="rounded border border-sky-500/40 bg-[#eff6ff] dark:bg-sky-950/50 px-2 py-1 font-mono text-xs font-semibold text-[#1d4ed8] dark:text-sky-300 hover:bg-[#eff6ff] dark:bg-sky-900/60"
+                          className="rounded border border-sky-500/40 bg-[#eff6ff] dark:bg-sky-950/50 px-2 py-1 font-mono text-xs font-semibold text-[#1d4ed8] dark:text-sky-300 hover:bg-[#dbeafe] dark:hover:bg-sky-900/60"
                           title="Click to Tag / Untag VLANs on this Uplink port"
                         >
                           {u.tagged_vlans}
@@ -1994,7 +1994,7 @@ ${oltVlans
                         !isNatExcludedVlanName(v.name || v.description);
 
                   return (
-                    <tr key={v.id} className="hover:bg-slate-50 dark:hover:bg-[#edf2f9] dark:bg-[#132842]/50">
+                    <tr key={v.id} className="hover:bg-[#f8faff] dark:hover:bg-[#1e293b]/70">
                       <td className="px-4 py-3 font-mono font-bold text-[#2563eb] dark:text-sky-400">
                         {v.vlan_id}
                       </td>
@@ -2258,57 +2258,71 @@ ${oltVlans
                   </button>
                 )}
               </div>
-              <table className="w-full text-left text-xs">
-                <thead className="border-b border-slate-200 dark:border-[#1e3a5f] bg-slate-100 dark:bg-[#162942] text-[#475569] dark:text-slate-300">
-                  <tr>
-                    <th className="px-3 py-2">Profile Name</th>
-                    <th className="px-3 py-2">ACS CWMP URL</th>
-                    <th className="px-3 py-2">ACS Username</th>
-                    <th className="px-3 py-2">Periodic Inform</th>
-                    <th className="px-3 py-2">Mgmt VLAN / CoS</th>
-                    <th className="px-3 py-2">VoIP SIP</th>
-                    <th className="px-3 py-2">TCONT / Traffic</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-200 dark:divide-[#1e3a5f]/60">
-                  {db.tr069_profiles.map((prof) => (
-                    <tr key={prof.id}>
-                      <td className="px-3 py-2 font-bold text-[#059669] dark:text-emerald-400">
-                        <div className="flex items-center gap-2">
-                          <span>{prof.profile_name}</span>
-                          {prof.is_default && (
-                            <span className="rounded bg-emerald-700/80 px-1.5 py-0.5 text-[10px] text-white">
-                              DEFAULT
-                            </span>
-                          )}
-                        </div>
-                      </td>
-                      <td className="px-3 py-2 font-mono text-sky-700 dark:text-sky-300">
-                        {prof.acs_url}
-                      </td>
-                      <td className="px-3 py-2 font-mono">{prof.acs_username}</td>
-                      <td className="px-3 py-2 font-mono">
-                        {prof.periodic_inform_interval}s
-                      </td>
-                      <td className="px-3 py-2 font-mono">
-                        VLAN {prof.mgmt_vlan_id} (Pri {prof.vlan_priority ?? 2})
-                      </td>
-                      <td className="px-3 py-2">
-                        {prof.voip_enabled !== false ? (
-                          <span className="rounded bg-[#eff6ff] dark:bg-sky-900/70 px-1.5 py-0.5 text-[10px] font-semibold text-sky-700 dark:text-sky-300">
-                            SIP Enabled
-                          </span>
-                        ) : (
-                          <span className="text-[#55657b] dark:text-slate-400">Off</span>
-                        )}
-                      </td>
-                      <td className="px-3 py-2 font-mono text-[11px] text-[#475569] dark:text-slate-300">
-                        {prof.tcont_profile || 'SMARTOLT-VOIPMNG-10M'}
-                      </td>
+              <div className="overflow-x-auto rounded-xl border border-[#e5e7eb] dark:border-slate-700/80 bg-white dark:bg-[#111827]">
+                <table className="w-full min-w-[760px] text-left text-xs">
+                  <thead className="border-b border-[#e5e7eb] dark:border-slate-700/80 bg-[#f9fafb] dark:bg-slate-800/70 text-[11px] font-semibold uppercase tracking-wider text-[#6b7280] dark:text-slate-300">
+                    <tr>
+                      <th className="px-4 py-3 whitespace-nowrap">Profile Name</th>
+                      <th className="px-4 py-3 whitespace-nowrap">ACS CWMP URL</th>
+                      <th className="px-4 py-3 whitespace-nowrap">ACS Username</th>
+                      <th className="px-4 py-3 whitespace-nowrap">Periodic Inform</th>
+                      <th className="px-4 py-3 whitespace-nowrap">Mgmt VLAN / CoS</th>
+                      <th className="px-4 py-3 whitespace-nowrap">VoIP SIP</th>
+                      <th className="px-4 py-3 whitespace-nowrap">TCONT / Traffic</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody className="divide-y divide-[#e5e7eb] dark:divide-slate-800">
+                    {db.tr069_profiles.map((prof) => (
+                      <tr
+                        key={prof.id}
+                        className="bg-white dark:bg-[#111827] transition-colors hover:bg-[#f8faff] dark:hover:bg-slate-800/60"
+                      >
+                        <td className="px-4 py-3 whitespace-nowrap">
+                          <div className="flex items-center gap-2">
+                            <span className="font-semibold text-[#111827] dark:text-slate-100">
+                              {prof.profile_name}
+                            </span>
+                            {prof.is_default && (
+                              <span className="inline-flex items-center rounded-md border border-emerald-200 dark:border-emerald-500/30 bg-emerald-50 dark:bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
+                                DEFAULT
+                              </span>
+                            )}
+                          </div>
+                        </td>
+                        <td className="px-4 py-3 whitespace-nowrap font-mono text-[11.5px] font-medium text-[#2563eb] dark:text-sky-400">
+                          {prof.acs_url}
+                        </td>
+                        <td className="px-4 py-3 whitespace-nowrap font-mono text-[11.5px] text-[#374151] dark:text-slate-200">
+                          {prof.acs_username}
+                        </td>
+                        <td className="px-4 py-3 whitespace-nowrap">
+                          <span className="inline-flex items-center rounded-md border border-[#e5e7eb] dark:border-slate-700 bg-[#f9fafb] dark:bg-slate-800 px-2 py-0.5 font-mono text-[11px] text-[#374151] dark:text-slate-200">
+                            {prof.periodic_inform_interval}s
+                          </span>
+                        </td>
+                        <td className="px-4 py-3 whitespace-nowrap font-mono text-[11.5px] text-[#111827] dark:text-slate-100">
+                          VLAN {prof.mgmt_vlan_id}{' '}
+                          <span className="text-[#6b7280] dark:text-slate-400">
+                            (Pri {prof.vlan_priority ?? 2})
+                          </span>
+                        </td>
+                        <td className="px-4 py-3 whitespace-nowrap">
+                          {prof.voip_enabled !== false ? (
+                            <span className="inline-flex items-center rounded-md border border-emerald-200 dark:border-emerald-500/30 bg-emerald-50 dark:bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
+                              SIP Enabled
+                            </span>
+                          ) : (
+                            <span className="text-[#6b7280] dark:text-slate-400">Off</span>
+                          )}
+                        </td>
+                        <td className="px-4 py-3 whitespace-nowrap font-mono text-[11px] text-[#6b7280] dark:text-slate-400">
+                          {prof.tcont_profile || 'SMARTOLT-VOIPMNG-10M'}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </div>
           )}
 

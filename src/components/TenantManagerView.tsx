@@ -606,7 +606,7 @@ export const TenantManagerView: React.FC<TenantManagerViewProps> = ({
                     key={t.id}
                     className={`transition ${
                       isIsolated
-                        ? 'bg-[#fdecec] dark:bg-rose-950/15 hover:bg-[#fdecec] dark:bg-rose-950/25'
+                        ? 'bg-[#fdecec] dark:bg-rose-950/15 hover:bg-[#fee2e2] dark:hover:bg-rose-950/25'
                         : 'hover:bg-slate-50 dark:hover:bg-slate-800/40'
                     }`}
                   >

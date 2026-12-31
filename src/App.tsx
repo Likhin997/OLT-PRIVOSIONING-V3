@@ -5997,7 +5997,7 @@ down    Tx :11.026(dbm)       Rx :-23.190(dbm)      34.216(db)`
               type="button"
               onClick={handleLogout}
               title="Keluar (Logout)"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#e5e7eb] dark:border-slate-800 bg-white dark:bg-slate-900/80 px-2.5 py-1.5 text-xs font-medium text-[#475569] dark:text-slate-300 transition hover:border-rose-500/40 hover:bg-[#fdecec] dark:bg-rose-950/40 hover:text-[#b02a37] dark:hover:text-[#b02a37] dark:text-rose-300"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#e5e7eb] dark:border-slate-800 bg-white dark:bg-slate-900/80 px-2.5 py-1.5 text-xs font-medium text-[#475569] dark:text-slate-300 transition hover:border-rose-500/40 hover:bg-[#fee2e2] dark:hover:bg-rose-950/40 hover:text-[#b02a37] dark:hover:text-rose-300"
             >
               <LogOut className="h-3.5 w-3.5" />
               <span className="hidden sm:inline">Logout</span>
@@ -9278,7 +9278,7 @@ down    Tx :11.026(dbm)       Rx :-23.190(dbm)      34.216(db)`
                 </thead>
                 <tbody className="divide-y divide-slate-200 dark:divide-[#1e3a5f]/70">
                   {db.tasks.map((t, index) => (
-                    <tr key={t.id} className="hover:bg-slate-50 dark:hover:bg-[#edf2f9] dark:bg-[#132842]/50">
+                    <tr key={t.id} className="hover:bg-[#f8faff] dark:hover:bg-[#1e293b]/70">
                       <td className="space-y-1.5 px-4 py-3">
                         <div>
                           <button
@@ -9638,90 +9638,119 @@ down    Tx :11.026(dbm)       Rx :-23.190(dbm)      34.216(db)`
                 <strong>tanpa push service Internet (PPPoE / DHCP / LAN Internet)</strong>.
               </div>
 
-              <div className="overflow-x-auto rounded border border-slate-200 dark:border-[#1e3a5f] bg-white/95 dark:bg-[#111827]/90">
-                <table className="w-full text-left text-xs">
-                  <thead className="border-b border-slate-200 dark:border-[#1e3a5f] bg-slate-100 dark:bg-[#162942] text-[#475569] dark:text-slate-300">
+              <div className="overflow-x-auto rounded-xl border border-[#e5e7eb] dark:border-slate-700/80 bg-white dark:bg-[#111827] shadow-xs">
+                <table className="w-full min-w-[980px] text-left text-xs">
+                  <thead className="border-b border-[#e5e7eb] dark:border-slate-700/80 bg-[#f9fafb] dark:bg-slate-800/70 text-[11px] font-semibold uppercase tracking-wider text-[#6b7280] dark:text-slate-300">
                     <tr>
-                      <th className="px-4 py-3">Profil ISP</th>
-                      <th className="px-4 py-3">ACS CWMP URL</th>
-                      <th className="px-4 py-3">ACS Auth</th>
-                      <th className="px-4 py-3">Conn Request</th>
-                      <th className="px-4 py-3">Inform</th>
-                      <th className="px-4 py-3">VLAN Mgmt / CoS</th>
-                      <th className="px-4 py-3">VoIP &amp; Profile GPON</th>
-                      <th className="px-4 py-3">Aksi</th>
+                      <th className="px-4 py-3 whitespace-nowrap">Profil ISP</th>
+                      <th className="px-4 py-3 whitespace-nowrap">ACS CWMP URL</th>
+                      <th className="px-4 py-3 whitespace-nowrap">ACS Auth</th>
+                      <th className="px-4 py-3 whitespace-nowrap">Conn Request</th>
+                      <th className="px-4 py-3 whitespace-nowrap">Inform</th>
+                      <th className="px-4 py-3 whitespace-nowrap">VLAN Mgmt / CoS</th>
+                      <th className="px-4 py-3 whitespace-nowrap">VoIP &amp; Profile GPON</th>
+                      <th className="px-4 py-3 text-right whitespace-nowrap">Aksi</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-200 dark:divide-[#1e3a5f]/70">
+                  <tbody className="divide-y divide-[#e5e7eb] dark:divide-slate-800">
                     {db.tr069_profiles.map((p) => {
                       const matchedVlan = targetOltVlans.find(
                         (v) => v.vlan_id === p.mgmt_vlan_id
                       );
+                      const isMgmtVlan =
+                        matchedVlan &&
+                        (matchedVlan.used_for_mgmt_tr069_voip ||
+                          matchedVlan.service_type === 'TR069_MGMT');
                       return (
-                        <tr key={p.id} className="hover:bg-slate-50 dark:hover:bg-[#edf2f9] dark:bg-[#132842]/50">
-                          <td className="px-4 py-3">
-                            <div className="flex items-center gap-2">
-                              <span className="font-bold text-[#059669] dark:text-emerald-400">
+                        <tr
+                          key={p.id}
+                          className="bg-white dark:bg-[#111827] transition-colors hover:bg-[#f8faff] dark:hover:bg-slate-800/60"
+                        >
+                          <td className="px-4 py-3.5 align-middle">
+                            <div className="flex items-center gap-2 whitespace-nowrap">
+                              <span className="font-semibold text-[#111827] dark:text-slate-100">
                                 {p.profile_name}
                               </span>
                               {p.is_default && (
-                                <span className="rounded bg-emerald-600 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                                <span className="inline-flex items-center rounded-md border border-emerald-200 dark:border-emerald-500/30 bg-emerald-50 dark:bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-semibold tracking-wide text-emerald-700 dark:text-emerald-300">
                                   DEFAULT
                                 </span>
                               )}
                             </div>
                             {p.description && (
-                              <div className="mt-0.5 text-[11px] text-[#55657b] dark:text-slate-400">
+                              <div className="mt-0.5 max-w-[220px] truncate text-[11px] text-[#6b7280] dark:text-slate-400" title={p.description}>
                                 {p.description}
                               </div>
                             )}
                           </td>
-                          <td className="px-4 py-3 font-mono text-sky-700 dark:text-sky-300">
-                            {p.acs_url}
+                          <td className="px-4 py-3.5 align-middle whitespace-nowrap">
+                            <span className="font-mono text-[11.5px] font-medium text-[#2563eb] dark:text-sky-400">
+                              {p.acs_url}
+                            </span>
                           </td>
-                          <td className="px-4 py-3 font-mono text-[#0f172a] dark:text-white">
-                            <div>{p.acs_username}</div>
-                            <div className="text-[10px] text-[#55657b] dark:text-slate-400">
+                          <td className="px-4 py-3.5 align-middle whitespace-nowrap">
+                            <div className="font-mono text-[11.5px] font-medium text-[#111827] dark:text-slate-100">
+                              {p.acs_username}
+                            </div>
+                            <div className="font-mono text-[10px] tracking-widest text-[#9ca3af] dark:text-slate-500">
                               ••••••
                             </div>
                           </td>
-                          <td className="px-4 py-3 font-mono text-[#0f172a] dark:text-white">
+                          <td className="px-4 py-3.5 align-middle whitespace-nowrap font-mono text-[11.5px] text-[#374151] dark:text-slate-200">
                             {p.connection_request_username}
                           </td>
-                          <td className="px-4 py-3 font-mono text-[#0f172a] dark:text-white">
-                            {p.periodic_inform_interval}s
+                          <td className="px-4 py-3.5 align-middle whitespace-nowrap">
+                            <span className="inline-flex items-center rounded-md border border-[#e5e7eb] dark:border-slate-700 bg-[#f9fafb] dark:bg-slate-800 px-2 py-0.5 font-mono text-[11px] font-medium text-[#374151] dark:text-slate-200">
+                              {p.periodic_inform_interval}s
+                            </span>
                           </td>
-                          <td className="px-4 py-3 font-mono text-[#0f172a] dark:text-white">
-                            <div className="font-bold text-sky-700 dark:text-sky-300">
-                              VLAN {p.mgmt_vlan_id} (Pri {p.vlan_priority ?? 2})
+                          <td className="px-4 py-3.5 align-middle whitespace-nowrap">
+                            <div className="font-mono text-[11.5px] font-semibold text-[#111827] dark:text-slate-100">
+                              VLAN {p.mgmt_vlan_id}{' '}
+                              <span className="font-normal text-[#6b7280] dark:text-slate-400">
+                                (Pri {p.vlan_priority ?? 2})
+                              </span>
                             </div>
-                            {matchedVlan &&
-                            (matchedVlan.used_for_mgmt_tr069_voip ||
-                              matchedVlan.service_type === 'TR069_MGMT') ? (
-                              <span className="mt-1 inline-block rounded bg-[#fff4e5] dark:bg-amber-950/90 px-1.5 py-0.5 text-[10px] font-bold text-amber-700 dark:text-amber-300 border border-amber-500/40">
+                            {isMgmtVlan ? (
+                              <span className="mt-1 inline-flex items-center rounded-md border border-amber-200 dark:border-amber-500/30 bg-amber-50 dark:bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700 dark:text-amber-300">
                                 TR069 + VoIP Only
                               </span>
                             ) : (
-                              <span className="mt-1 inline-block text-[10px] text-[#55657b] dark:text-slate-400">
+                              <span className="mt-1 inline-block text-[10px] text-[#6b7280] dark:text-slate-400">
                                 VLAN belum ditandai Mgmt
                               </span>
                             )}
                           </td>
-                          <td className="px-4 py-3 text-[11px]">
-                            <div className="text-sky-700 dark:text-sky-300 font-semibold">
-                              VoIP SIP: {p.voip_enabled !== false ? 'Aktif' : 'Nonaktif'}
+                          <td className="px-4 py-3.5 align-middle whitespace-nowrap">
+                            <div className="flex items-center gap-1.5 text-[11px] font-medium">
+                              <span
+                                className={`h-1.5 w-1.5 rounded-full ${
+                                  p.voip_enabled !== false
+                                    ? 'bg-emerald-500'
+                                    : 'bg-slate-400 dark:bg-slate-600'
+                                }`}
+                              />
+                              <span
+                                className={
+                                  p.voip_enabled !== false
+                                    ? 'text-[#059669] dark:text-emerald-400'
+                                    : 'text-[#6b7280] dark:text-slate-400'
+                                }
+                              >
+                                VoIP SIP: {p.voip_enabled !== false ? 'Aktif' : 'Nonaktif'}
+                              </span>
                             </div>
-                            <div className="font-mono text-[#55657b] dark:text-slate-400">
+                            <div className="mt-0.5 font-mono text-[11px] text-[#6b7280] dark:text-slate-400">
                               {p.tcont_profile || 'SMARTOLT-VOIPMNG-10M'}
                             </div>
                           </td>
-                          <td className="px-4 py-3">
+                          <td className="px-4 py-3.5 align-middle text-right whitespace-nowrap">
                             {!isViewerUser ? (
-                              <div className="flex flex-wrap items-center gap-1.5">
+                              <div className="inline-flex items-center justify-end gap-1.5">
                                 <button
                                   type="button"
                                   onClick={() => handlePushTr069ProfileToOlt(p)}
-                                  className="rounded bg-[#0275d8] px-2.5 py-1 text-[11px] font-bold text-white hover:bg-[#025aa5]"
+                                  className="rounded-lg bg-[#2563eb] px-3 py-1.5 text-[11px] font-semibold text-white shadow-xs transition hover:bg-[#1d4ed8]"
                                 >
                                   Push OLT
                                 </button>
@@ -9749,7 +9778,7 @@ down    Tx :11.026(dbm)       Rx :-23.190(dbm)      34.216(db)`
                                         `Profil "${p.profile_name}" dijadikan Default TR-069 ISP.`
                                       );
                                     }}
-                                    className="rounded border border-emerald-500/50 bg-[#e6f7ee] dark:bg-emerald-950/60 px-2 py-1 text-[11px] font-semibold text-[#146c43] dark:text-emerald-300 hover:bg-[#e6f7ee] dark:bg-emerald-900/70"
+                                    className="rounded-lg border border-emerald-200 dark:border-emerald-500/35 bg-emerald-50 dark:bg-emerald-500/15 px-2.5 py-1.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 transition hover:bg-emerald-100 dark:hover:bg-emerald-500/25"
                                   >
                                     Set Default
                                   </button>
@@ -9757,7 +9786,7 @@ down    Tx :11.026(dbm)       Rx :-23.190(dbm)      34.216(db)`
                                 <button
                                   type="button"
                                   onClick={() => openEditTr069Modal(p)}
-                                  className="rounded bg-slate-700 px-2.5 py-1 text-[11px] font-bold text-[#0f172a] dark:text-white hover:bg-slate-600"
+                                  className="rounded-lg border border-[#d1d5db] dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-1.5 text-[11px] font-semibold text-[#374151] dark:text-slate-200 transition hover:bg-[#f3f4f6] dark:hover:bg-slate-700"
                                 >
                                   Edit
                                 </button>
@@ -9784,14 +9813,16 @@ down    Tx :11.026(dbm)       Rx :-23.190(dbm)      34.216(db)`
                                       });
                                       showToast(`Profil "${p.profile_name}" dihapus.`);
                                     }}
-                                    className="rounded bg-[#d9534f] px-2.5 py-1 text-[11px] font-bold text-white hover:bg-[#c9302c]"
+                                    className="rounded-lg border border-rose-200 dark:border-rose-500/35 bg-rose-50 dark:bg-rose-500/15 px-2.5 py-1.5 text-[11px] font-semibold text-rose-700 dark:text-rose-300 transition hover:bg-rose-100 dark:hover:bg-rose-500/25"
                                   >
                                     Hapus
                                   </button>
                                 )}
                               </div>
                             ) : (
-                              <span className="text-[11px] text-slate-500">Read-Only</span>
+                              <span className="text-[11px] text-[#6b7280] dark:text-slate-400">
+                                Read-Only
+                              </span>
                             )}
                           </td>
                         </tr>
@@ -10229,7 +10260,7 @@ down    Tx :11.026(dbm)       Rx :-23.190(dbm)      34.216(db)`
                             const onuCount = onuCountByZoneId.get(z.id) || 0;
                             const isZoneDeleteLocked = onuCount > 0;
                             return (
-                              <tr key={z.id} className="hover:bg-slate-50 dark:hover:bg-[#edf2f9] dark:bg-[#132842]/60">
+                              <tr key={z.id} className="hover:bg-[#f8faff] dark:hover:bg-[#1e293b]/70">
                                 <td className="px-4 py-3 font-mono text-[#0f172a] dark:text-white">
                                   {z.id}
                                 </td>
@@ -10585,7 +10616,7 @@ down    Tx :11.026(dbm)       Rx :-23.190(dbm)      34.216(db)`
                             const spCount = odbCountBySectorId.get(s.id) || 0;
                             const onuCount = onuCountBySectorId.get(s.id) || 0;
                             return (
-                              <tr key={s.id} className="hover:bg-slate-50 dark:hover:bg-[#edf2f9] dark:bg-[#132842]/60">
+                              <tr key={s.id} className="hover:bg-[#f8faff] dark:hover:bg-[#1e293b]/70">
                                 <td className="px-4 py-3 font-mono text-[#0f172a] dark:text-white">
                                   {s.id}
                                 </td>
@@ -11007,7 +11038,7 @@ down    Tx :11.026(dbm)       Rx :-23.190(dbm)      34.216(db)`
                               Math.round((usedPorts / (o.total_ports || 8)) * 100)
                             );
                             return (
-                              <tr key={o.id} className="hover:bg-slate-50 dark:hover:bg-[#edf2f9] dark:bg-[#132842]/60">
+                              <tr key={o.id} className="hover:bg-[#f8faff] dark:hover:bg-[#1e293b]/70">
                                 <td className="px-4 py-3 font-mono text-[#0f172a] dark:text-white">
                                   {o.id}
                                 </td>
@@ -11489,7 +11520,7 @@ down    Tx :11.026(dbm)       Rx :-23.190(dbm)      34.216(db)`
                           ];
 
                           return (
-                            <tr key={u.id} className="hover:bg-slate-50 dark:hover:bg-[#edf2f9] dark:bg-[#132842]/60">
+                            <tr key={u.id} className="hover:bg-[#f8faff] dark:hover:bg-[#1e293b]/70">
                               <td className="px-4 py-3 font-mono text-[#0f172a] dark:text-white">
                                 {u.id}
                               </td>
@@ -12348,7 +12379,7 @@ down    Tx :11.026(dbm)       Rx :-23.190(dbm)      34.216(db)`
                                           `Hapus Speed Profile "${s.profile_name}"`
                                         );
                                       }}
-                                      className="rounded-lg border border-rose-500/40 bg-[#fdecec] dark:bg-rose-950/40 p-1.5 text-[#b02a37] dark:text-rose-300 transition hover:bg-[#fdecec] dark:bg-rose-900/60 hover:text-slate-900 dark:hover:text-white"
+                                      className="rounded-lg border border-rose-500/40 bg-[#fdecec] dark:bg-rose-950/40 p-1.5 text-[#b02a37] dark:text-rose-300 transition hover:bg-[#fee2e2] dark:hover:bg-rose-900/60 hover:text-slate-900 dark:hover:text-white"
                                       title="Hapus Speed Profile"
                                     >
                                       <Trash2 className="h-3.5 w-3.5" />
@@ -12444,7 +12475,7 @@ down    Tx :11.026(dbm)       Rx :-23.190(dbm)      34.216(db)`
                                         `Hapus ONU Type "${t.type_name}"`
                                       );
                                     }}
-                                    className="rounded-lg border border-rose-500/40 bg-[#fdecec] dark:bg-rose-950/40 p-1.5 text-[#b02a37] dark:text-rose-300 transition hover:bg-[#fdecec] dark:bg-rose-900/60 hover:text-slate-900 dark:hover:text-white"
+                                    className="rounded-lg border border-rose-500/40 bg-[#fdecec] dark:bg-rose-950/40 p-1.5 text-[#b02a37] dark:text-rose-300 transition hover:bg-[#fee2e2] dark:hover:bg-rose-900/60 hover:text-slate-900 dark:hover:text-white"
                                     title="Hapus ONU Type"
                                   >
                                     <Trash2 className="h-3.5 w-3.5" />
@@ -13233,7 +13264,7 @@ down    Tx :11.026(dbm)       Rx :-23.190(dbm)      34.216(db)`
                               className={`rounded px-2 py-0.5 font-mono text-xs font-bold transition ${
                                 graphsGridMode === mode.id
                                   ? 'bg-[#0275d8] text-white shadow'
-                                  : 'text-[#475569] dark:text-slate-300 hover:bg-[#edf2f9] dark:bg-[#132842] hover:text-slate-900 dark:hover:text-white'
+                                  : 'text-[#475569] dark:text-slate-300 hover:bg-[#f3f6fc] dark:hover:bg-[#1e293b] hover:text-slate-900 dark:hover:text-white'
                               }`}
                             >
                               {mode.label}
@@ -14429,7 +14460,7 @@ down    Tx :11.026(dbm)       Rx :-23.190(dbm)      34.216(db)`
                         </tr>
                       ) : (
                         backupSnapshots.map((snap) => (
-                          <tr key={snap.id} className="hover:bg-[#edf2f9] dark:bg-[#13243a]/60">
+                          <tr key={snap.id} className="hover:bg-[#f3f6fc] dark:hover:bg-[#1e293b]/70">
                             <td className="px-3 py-2.5 font-mono text-sky-700 dark:text-sky-300">
                               #{snap.id}
                             </td>
@@ -14453,7 +14484,7 @@ down    Tx :11.026(dbm)       Rx :-23.190(dbm)      34.216(db)`
                                   onClick={() =>
                                     void handleDownloadSnapshotFile(snap)
                                   }
-                                  className="rounded border border-sky-500/40 bg-[#eff6ff] dark:bg-sky-950/50 px-2 py-1 text-[11px] font-semibold text-[#1d4ed8] dark:text-sky-300 hover:bg-[#eff6ff] dark:bg-sky-900/70 hover:text-slate-900 dark:hover:text-white"
+                                  className="rounded border border-sky-500/40 bg-[#eff6ff] dark:bg-sky-950/50 px-2 py-1 text-[11px] font-semibold text-[#1d4ed8] dark:text-sky-300 hover:bg-[#dbeafe] dark:hover:bg-sky-900/70 hover:text-slate-900 dark:hover:text-white"
                                   title="Download file JSON snapshot ini"
                                 >
                                   Download
@@ -14476,7 +14507,7 @@ down    Tx :11.026(dbm)       Rx :-23.190(dbm)      34.216(db)`
                                       onClick={() =>
                                         void handleDeleteSnapshot(snap.id)
                                       }
-                                      className="rounded border border-red-500/40 bg-[#fdecec] dark:bg-red-950/50 px-2 py-1 text-[11px] text-[#b02a37] dark:text-red-300 hover:bg-[#fdecec] dark:bg-red-900/70 hover:text-slate-900 dark:hover:text-white"
+                                      className="rounded border border-red-500/40 bg-[#fdecec] dark:bg-red-950/50 px-2 py-1 text-[11px] text-[#b02a37] dark:text-red-300 hover:bg-[#fee2e2] dark:hover:bg-red-900/70 hover:text-slate-900 dark:hover:text-white"
                                       title="Hapus snapshot"
                                     >
                                       <Trash2 className="h-3 w-3" />
@@ -14574,7 +14605,7 @@ down    Tx :11.026(dbm)       Rx :-23.190(dbm)      34.216(db)`
                       <button
                         type="button"
                         onClick={() => void handleDisconnectGoogleDrive()}
-                        className="rounded border border-red-500/40 bg-[#fdecec] dark:bg-red-950/40 px-2.5 py-1.5 text-xs text-[#b02a37] dark:text-red-300 hover:bg-[#fdecec] dark:bg-red-900/60"
+                        className="rounded border border-red-500/40 bg-[#fdecec] dark:bg-red-950/40 px-2.5 py-1.5 text-xs text-[#b02a37] dark:text-red-300 hover:bg-[#fee2e2] dark:hover:bg-red-900/60"
                       >
                         Sign Out
                       </button>
@@ -14593,7 +14624,7 @@ down    Tx :11.026(dbm)       Rx :-23.190(dbm)      34.216(db)`
                         type="button"
                         disabled={driveBusy}
                         onClick={() => void handleUploadOltCfgToDrive(olt)}
-                        className="inline-flex items-center gap-1 rounded border border-sky-500/40 bg-[#eff6ff] dark:bg-sky-950/50 px-2.5 py-1 text-[11px] font-semibold text-[#1d4ed8] dark:text-sky-300 hover:bg-[#eff6ff] dark:bg-sky-900/70 hover:text-slate-900 dark:hover:text-white disabled:opacity-50"
+                        className="inline-flex items-center gap-1 rounded border border-sky-500/40 bg-[#eff6ff] dark:bg-sky-950/50 px-2.5 py-1 text-[11px] font-semibold text-[#1d4ed8] dark:text-sky-300 hover:bg-[#dbeafe] dark:hover:bg-sky-900/70 hover:text-slate-900 dark:hover:text-white disabled:opacity-50"
                       >
                         <Save className="h-3 w-3" />
                         {olt.name} (.cfg)
@@ -14627,7 +14658,7 @@ down    Tx :11.026(dbm)       Rx :-23.190(dbm)      34.216(db)`
                           driveFiles.map((file) => (
                             <tr
                               key={file.id}
-                              className="hover:bg-[#edf2f9] dark:bg-[#13243a]/60"
+                              className="hover:bg-[#f3f6fc] dark:hover:bg-[#1e293b]/70"
                             >
                               <td className="px-3 py-2 font-mono font-semibold text-[#0f172a] dark:text-white">
                                 {file.name}
@@ -14666,7 +14697,7 @@ down    Tx :11.026(dbm)       Rx :-23.190(dbm)      34.216(db)`
                                     onClick={() =>
                                       setDriveDeleteConfirmFile(file)
                                     }
-                                    className="rounded border border-red-500/40 bg-[#fdecec] dark:bg-red-950/50 px-2 py-1 text-[11px] text-[#b02a37] dark:text-red-300 hover:bg-[#fdecec] dark:bg-red-900/70 hover:text-slate-900 dark:hover:text-white"
+                                    className="rounded border border-red-500/40 bg-[#fdecec] dark:bg-red-950/50 px-2 py-1 text-[11px] text-[#b02a37] dark:text-red-300 hover:bg-[#fee2e2] dark:hover:bg-red-900/70 hover:text-slate-900 dark:hover:text-white"
                                     title="Hapus file dari Google Drive"
                                   >
                                     <Trash2 className="h-3 w-3" />
@@ -14731,7 +14762,7 @@ down    Tx :11.026(dbm)       Rx :-23.190(dbm)      34.216(db)`
               <button
                 type="button"
                 onClick={() => setShowBackupModal(false)}
-                className="rounded bg-slate-700 px-4 py-1.5 text-xs font-bold text-[#0f172a] dark:text-white hover:bg-slate-600"
+                className="rounded border border-[#d1d5db] dark:border-slate-600 bg-white dark:bg-slate-700 px-4 py-1.5 text-xs font-semibold text-[#374151] dark:text-white hover:bg-[#f3f4f6] dark:hover:bg-slate-600"
               >
                 Tutup
               </button>

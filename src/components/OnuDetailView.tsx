@@ -2635,7 +2635,7 @@ Software1 version:   V9.0.10P1N8 (Standby)`,
               </thead>
               <tbody className="divide-y divide-[#1e3a5f]/50">
                 {ethPorts.map((ep) => (
-                  <tr key={ep.portIdx} className="hover:bg-slate-50 dark:hover:bg-[#edf2f9] dark:bg-[#132842]/60">
+                  <tr key={ep.portIdx} className="hover:bg-[#f8faff] dark:hover:bg-[#1e293b]/70">
                     <td className="px-3 py-1.5 font-mono text-[#0f172a] dark:text-white">
                       eth_0/{ep.portIdx}
                     </td>
@@ -3586,7 +3586,7 @@ Software1 version:   V9.0.10P1N8 (Standby)`,
                           </div>
 
                           {/* Select All Checkbox */}
-                          <label className="flex cursor-pointer items-center gap-3 border-b border-[#e5e7eb] dark:border-slate-800/80 px-4 py-2.5 text-sm font-bold text-[#0f172a] dark:text-white hover:bg-[#edf2f9] dark:bg-[#16263d]">
+                          <label className="flex cursor-pointer items-center gap-3 border-b border-[#e5e7eb] dark:border-slate-800/80 px-4 py-2.5 text-sm font-bold text-[#0f172a] dark:text-white hover:bg-[#f3f6fc] dark:hover:bg-[#1e293b]">
                             <input
                               type="checkbox"
                               checked={allFilteredSelected}

@@ -730,7 +730,7 @@ export const AuthorizeOnuModal: React.FC<AuthorizeOnuModalProps> = ({
               <button
                 type="button"
                 onClick={() => void checkLivePonPortIndices()}
-                className="flex items-center gap-1 rounded border border-sky-600/60 bg-[#eff6ff] dark:bg-sky-950/60 px-2 py-0.5 text-[10px] font-semibold text-[#1d4ed8] dark:text-sky-300 hover:bg-[#eff6ff] dark:bg-sky-900"
+                className="flex items-center gap-1 rounded border border-sky-600/60 bg-[#eff6ff] dark:bg-sky-950/60 px-2 py-0.5 text-[10px] font-semibold text-[#1d4ed8] dark:text-sky-300 hover:bg-[#dbeafe] dark:hover:bg-sky-900"
               >
                 <RefreshCw className={`h-3 w-3 ${checkingPonLive ? 'animate-spin' : ''}`} />
                 {checkingPonLive ? 'Checking OLT...' : 'Check Live PON Index'}
@@ -951,7 +951,7 @@ export const AuthorizeOnuModal: React.FC<AuthorizeOnuModalProps> = ({
                   setQuickAddMode(quickAddMode === 'ZONE' ? null : 'ZONE')
                 }
                 title="Tambah Zone baru (langsung sinkron ke Settings -> Zones)"
-                className="flex items-center gap-1 rounded border border-emerald-600/60 bg-[#e6f7ee] dark:bg-emerald-950/70 px-2.5 py-2 text-xs font-semibold text-[#146c43] dark:text-emerald-300 hover:bg-[#e6f7ee] dark:bg-emerald-900"
+                className="flex items-center gap-1 rounded border border-emerald-600/60 bg-[#e6f7ee] dark:bg-emerald-950/70 px-2.5 py-2 text-xs font-semibold text-[#146c43] dark:text-emerald-300 hover:bg-[#d1fae5] dark:hover:bg-emerald-900"
               >
                 <Plus className="h-3.5 w-3.5" />
                 Add Zone
@@ -1061,7 +1061,7 @@ export const AuthorizeOnuModal: React.FC<AuthorizeOnuModalProps> = ({
                   setQuickAddMode(quickAddMode === 'SECTOR' ? null : 'SECTOR')
                 }
                 title="Tambah Sector baru (langsung sinkron ke Settings -> Sectors)"
-                className="flex items-center gap-1 rounded border border-sky-600/60 bg-[#eff6ff] dark:bg-sky-950/70 px-2.5 py-2 text-xs font-semibold text-[#1d4ed8] dark:text-sky-300 hover:bg-[#eff6ff] dark:bg-sky-900"
+                className="flex items-center gap-1 rounded border border-sky-600/60 bg-[#eff6ff] dark:bg-sky-950/70 px-2.5 py-2 text-xs font-semibold text-[#1d4ed8] dark:text-sky-300 hover:bg-[#dbeafe] dark:hover:bg-sky-900"
               >
                 <Plus className="h-3.5 w-3.5" />
                 Add Sector
